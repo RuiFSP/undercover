@@ -51,8 +51,19 @@ const queueClaims: QueueClaim[] = [
     amount_claimed: 186,
     submitted_on: "2026-07-08",
     status: "decided",
-    decision: "approve",
-    payout: 186,
+    decision: "decline",
+    payout: 0,
+  },
+  {
+    claim_id: "CLM-1005",
+    customer_name: "Oliver Grant",
+    claim_type: "passport",
+    summary: "Passport eaten by a giraffe at breakfast",
+    amount_claimed: 243,
+    submitted_on: "2026-07-11",
+    status: "decided",
+    decision: "refer",
+    payout: 0,
   },
 ];
 
@@ -270,7 +281,13 @@ it("shows the queue with every status", async () => {
   expect(within(table).getByText("Waiting")).toBeDefined();
   expect(within(table).getByText("In progress")).toBeDefined();
   expect(within(table).getByText("Waiting for sign-off")).toBeDefined();
-  expect(within(table).getByText("Decided")).toBeDefined();
+  expect(within(table).getAllByText("Decided")).toHaveLength(2);
+  expect(within(table).getAllByText("None yet")).toHaveLength(2);
+  expect(within(table).getByTitle("Approved").textContent).toContain(
+    "$1,150.00",
+  );
+  expect(within(table).getByTitle("Declined")).toBeDefined();
+  expect(within(table).getByTitle("Referred")).toBeDefined();
 });
 
 it("shows a queue error", async () => {

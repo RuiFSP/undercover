@@ -8,6 +8,9 @@ test("the queue shows all twenty-five claims", async ({ page }) => {
   await expect(table).toBeVisible();
   await expect(table.getByRole("row")).toHaveCount(26);
   await expect(
+    table.getByRole("columnheader", { name: "Decision" }),
+  ).toBeVisible();
+  await expect(
     page.getByRole("link", { name: "CLM-1001", exact: true }),
   ).toBeVisible();
   await expect(
@@ -72,6 +75,10 @@ test("an over-limit payout waits for sign-off and is paid", async ({
     page.getByText("Signed off by Marcus Oyelaran").first(),
   ).toBeVisible();
   await expect(page.getByText("Decided", { exact: true })).toBeVisible();
+
+  await page.goto("/");
+  const queueRow = page.getByRole("row").filter({ hasText: "CLM-1007" });
+  await expect(queueRow.getByText(/Approved/)).toBeVisible();
 });
 
 test("the agent instructions are read only", async ({ page }) => {

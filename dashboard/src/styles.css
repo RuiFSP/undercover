@@ -291,6 +291,11 @@ tbody tr:first-child td {
   white-space: nowrap;
 }
 
+.outcome {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .claim-header {
   margin-bottom: 18px;
 }

@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { fetchQueue } from "./api";
-import { claimTypeLabel, money, STATUS_LABELS } from "./format";
+import {
+  claimTypeLabel,
+  DECISION_LABELS,
+  money,
+  STATUS_LABELS,
+} from "./format";
 import type { ClaimStatus, QueueClaim } from "./types";
 
 const STATUSES: ClaimStatus[] = [
@@ -79,6 +84,7 @@ export function QueuePage() {
               <th>Summary</th>
               <th>Claimed</th>
               <th>Status</th>
+              <th>Decision</th>
               <th>
                 <span className="visually-hidden">Open</span>
               </th>
@@ -100,6 +106,21 @@ export function QueuePage() {
                   <span className={`chip chip-${claim.status}`}>
                     {STATUS_LABELS[claim.status]}
                   </span>
+                </td>
+                <td>
+                  {claim.decision ? (
+                    <span
+                      className={`outcome decision-${claim.decision}`}
+                      title={DECISION_LABELS[claim.decision]}
+                    >
+                      {DECISION_LABELS[claim.decision]}
+                      {claim.decision === "approve" && claim.payout !== null ? (
+                        <span className="money"> {money(claim.payout)}</span>
+                      ) : null}
+                    </span>
+                  ) : (
+                    <span className="muted">None yet</span>
+                  )}
                 </td>
                 <td>
                   <a
