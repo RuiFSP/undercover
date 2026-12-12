@@ -93,6 +93,7 @@ def test_operations_are_documented(client):
         "list_handlers",
         "start_claim",
         "add_claim_activity",
+        "release_claim",
         "record_claim_decision",
         "pay_claim",
         "sign_off_claim",

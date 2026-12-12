@@ -29,6 +29,12 @@ class ActivityBody(BaseModel):
     note: str = Field(min_length=1, max_length=500)
 
 
+class ReleaseBody(BaseModel):
+    """A note explaining why a claim returned to the queue."""
+
+    note: str = Field(min_length=1, max_length=500)
+
+
 class DecisionBody(BaseModel):
     """The agent's decision on a claim."""
 
@@ -105,6 +111,12 @@ def start_claim(claim_id: str) -> dict[str, Any]:
 def add_claim_activity(claim_id: str, body: ActivityBody) -> dict[str, Any]:
     """Record one step on a claim."""
     return claims.add_activity(claim_id, body.note)
+
+
+@app.post("/api/claims/{claim_id}/release", operation_id="release_claim")
+def release_claim(claim_id: str, body: ReleaseBody) -> dict[str, Any]:
+    """Return an undecided claim in progress to the queue."""
+    return claims.release(claim_id, body.note)
 
 
 @app.post("/api/claims/{claim_id}/decision", operation_id="record_claim_decision")

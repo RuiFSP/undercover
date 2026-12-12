@@ -67,6 +67,22 @@ def add_activity(claim_id: str, note: str) -> dict[str, Any]:
     return _detail(claim_id)
 
 
+def release(claim_id: str, note: str) -> dict[str, Any]:
+    """Return an undecided claim in progress to the queue."""
+    with closing(db.connect()) as connection, connection:
+        row = _claim_or_404(connection, claim_id)
+        if row["status"] != "in_progress" or row["decision"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Only an undecided claim in progress can be released.",
+            )
+        connection.execute(
+            "UPDATE claims SET status = 'waiting' WHERE claim_id = ?", (claim_id,)
+        )
+        _event(connection, claim_id, f"Returned to the queue. {note}")
+    return _detail(claim_id)
+
+
 def record_decision(
     claim_id: str,
     decision: str,

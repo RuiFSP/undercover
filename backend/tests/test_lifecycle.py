@@ -212,6 +212,49 @@ def test_decision_refusals(client):
     assert response.json()["detail"] == "Claim already has a decision."
 
 
+def test_release_returns_an_undecided_claim_to_the_queue(client):
+    start(client, "CLM-1004")
+    response = client.post(
+        "/api/claims/CLM-1004/release",
+        json={"note": "The agent stopped before recording a decision."},
+    )
+    assert response.status_code == 200
+    detail = response.json()
+    assert detail["status"] == "waiting"
+    assert detail["decision"] is None
+    assert (
+        detail["activity"][-1]["note"]
+        == "Returned to the queue. The agent stopped before recording a decision."
+    )
+
+    again = client.post(
+        "/api/claims/CLM-1004/release",
+        json={"note": "The agent stopped before recording a decision."},
+    )
+    assert again.status_code == 409
+    assert (
+        again.json()["detail"] == "Only an undecided claim in progress can be released."
+    )
+
+
+def test_release_refuses_a_claim_with_a_decision(client):
+    start(client, "CLM-1001")
+    assert decide(client, "CLM-1001").status_code == 200
+    response = client.post(
+        "/api/claims/CLM-1001/release",
+        json={"note": "The agent stopped before recording a decision."},
+    )
+    assert response.status_code == 409
+
+
+def test_release_unknown_claim(client):
+    response = client.post(
+        "/api/claims/CLM-9999/release",
+        json={"note": "The agent stopped before recording a decision."},
+    )
+    assert response.status_code == 404
+
+
 def test_activity_after_decision_is_refused(client):
     start(client, "CLM-1003")
     assert (

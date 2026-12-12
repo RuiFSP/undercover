@@ -20,16 +20,31 @@ def waiting_claims() -> list[str]:
         ]
 
 
-def claim_summary(claim_id: str) -> str:
-    """Return a short summary of a claim's decision."""
+def claim_detail(claim_id: str) -> dict[str, Any]:
+    """Return one claim in full."""
     with main.backend() as client:
         response = client.get(f"/api/claims/{claim_id}")
         response.raise_for_status()
-        detail: dict[str, Any] = response.json()
+        return response.json()
+
+
+def claim_summary(claim_id: str) -> str:
+    """Return a short summary of a claim's decision."""
+    detail = claim_detail(claim_id)
     decision = detail["decision"]
     if decision is None:
         return "no decision"
     return f"{decision['decision']} ${decision['payout']:,.2f}"
+
+
+def release(claim_id: str) -> None:
+    """Return an undecided claim to the queue."""
+    with main.backend() as client:
+        response = client.post(
+            f"/api/claims/{claim_id}/release",
+            json={"note": "The agent stopped before recording a decision."},
+        )
+        response.raise_for_status()
 
 
 def run_all(arguments: list[str]) -> None:
@@ -43,6 +58,18 @@ def run_all(arguments: list[str]) -> None:
             reply = main.run(claim_id, claim_id)
         except Exception as error:
             print(f"{claim_id}: failed: {error}")
+            try:
+                release(claim_id)
+            except Exception as release_error:
+                print(f"{claim_id}: release failed: {release_error}")
+            continue
+        detail = claim_detail(claim_id)
+        if detail["status"] == "in_progress" and detail["decision"] is None:
+            print(f"{claim_id}: no decision; returned to the queue")
+            try:
+                release(claim_id)
+            except Exception as release_error:
+                print(f"{claim_id}: release failed: {release_error}")
             continue
         print(f"{claim_id}: {claim_summary(claim_id)}")
         print(reply)

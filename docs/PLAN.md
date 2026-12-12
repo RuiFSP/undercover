@@ -58,6 +58,7 @@ Every route has an `operation_id`, a one-line docstring and no optional inputs.
 | `list_handlers` | `GET /api/handlers` | The handlers, for the sign-off choice. |
 | `start_claim` | `POST /api/claims/{claim_id}/start` | Move a waiting claim to `in_progress` and record that the agent started. |
 | `add_claim_activity` | `POST /api/claims/{claim_id}/activity` | Record one agent step, with a short note, for the activity feed. |
+| `release_claim` | `POST /api/claims/{claim_id}/release` | Return an undecided claim in progress to the queue. |
 | `record_claim_decision` | `POST /api/claims/{claim_id}/decision` | Record `approve`, `decline` or `refer`, the payout, the reason and the policy section. |
 | `pay_claim` | `POST /api/claims/{claim_id}/payment` | Pay the approved amount, or refuse if the claim is not approved, the amount is wrong, or an over-limit payout has no sign-off. |
 | `sign_off_claim` | `POST /api/claims/{claim_id}/sign-off` | A handler signs off an over-limit approval; the claim is paid and decided. |
@@ -87,6 +88,7 @@ The command line:
 
 - `uv run -m agent` works every `waiting` claim in queue order.
 - `uv run -m agent CLM-1001` works one claim.
+- If a run stops before recording a decision, the claim returns to the queue with the reason in its activity, so a later run can retry it.
 - Each run uses the claim id as its thread id and prints the claim, its decision and its payout.
 
 ## The screens

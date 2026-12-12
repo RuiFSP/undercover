@@ -38,6 +38,7 @@ def test_run_all_reports_no_waiting_claims(monkeypatch, capsys):
 
 def test_run_all_reports_a_failure_and_continues(client, monkeypatch, capsys):
     use_backend(monkeypatch)
+    client.post("/api/claims/CLM-1001/start")
     monkeypatch.setattr(cli, "waiting_claims", lambda: ["CLM-1001", "CLM-1002"])
 
     def fake_run(claim_id: str, thread_id: str) -> str:
@@ -51,6 +52,27 @@ def test_run_all_reports_a_failure_and_continues(client, monkeypatch, capsys):
     assert "CLM-1001: failed: model failed" in output
     assert "CLM-1002: no decision" in output
     assert "Done." in output
+    assert client.get("/api/claims/CLM-1001").json()["status"] == "waiting"
+
+
+def test_run_all_releases_a_claim_left_without_a_decision(client, monkeypatch, capsys):
+    use_backend(monkeypatch)
+    monkeypatch.setattr(cli, "waiting_claims", lambda: ["CLM-1002"])
+
+    def fake_run(claim_id: str, thread_id: str) -> str:
+        client.post(f"/api/claims/{claim_id}/start")
+        return "I need more time."
+
+    monkeypatch.setattr(cli.main, "run", fake_run)
+    cli.run_all([])
+    output = capsys.readouterr().out
+    assert "CLM-1002: no decision; returned to the queue" in output
+    detail = client.get("/api/claims/CLM-1002").json()
+    assert detail["status"] == "waiting"
+    assert (
+        detail["activity"][-1]["note"]
+        == "Returned to the queue. The agent stopped before recording a decision."
+    )
 
 
 def test_run_all_takes_claim_ids_from_the_command_line(client, monkeypatch, capsys):
