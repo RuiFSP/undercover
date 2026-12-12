@@ -28,7 +28,9 @@ def detail(client, claim_id: str):
 def test_tools_work_through_the_backend(client, monkeypatch):
     use_backend(monkeypatch)
     assert "CLM-1001" in main.start_claim.invoke({"claim_id": "CLM-1001"})
-    assert "Maya Patel" in main.get_claim.invoke({"claim_id": "CLM-1001"})
+    claim_text = main.get_claim.invoke({"claim_id": "CLM-1001"})
+    assert "Maya Patel" in claim_text
+    assert '"activity"' not in claim_text
     assert "Policy Wording" in main.get_policy_wording.invoke({"claim_id": "CLM-1001"})
     assert "Checked the delay." in main.log_step.invoke(
         {"claim_id": "CLM-1001", "note": "Checked the delay."}

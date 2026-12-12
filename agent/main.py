@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import httpx
@@ -54,8 +55,10 @@ def get_claim(claim_id: str) -> str:
     text = _get(f"/api/claims/{claim_id}")
     if text.startswith("Error "):
         return text
+    data = json.loads(text)
+    data.pop("activity", None)
     _note(claim_id, "Read the claim, policy and customer history.")
-    return text
+    return json.dumps(data)
 
 
 @tool
