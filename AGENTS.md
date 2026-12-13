@@ -95,3 +95,24 @@ When you're building with the student, build from the documents in `docs/`, not 
 - `git show origin/week2day3-end:<path>` for one file
 
 Run `git fetch` first if a branch is missing. If the student's `origin` is their own fork, Ed's repo is `upstream`, so read `upstream/` for `origin/`. When the student asks you to compare their build with Ed's, do the same.
+
+### This fork's workflow
+
+This fork is the student's own copy and never syncs with Ed's `main`. `main` is the integration branch and always holds the latest code.
+
+- Work on a new branch for each day or feature, cut from `main`, and merge it back into `main` when it's done. Push `main` to `fork`.
+- Do not run `git pull` on `main`, merge `origin/main` into it, or use GitHub's **Sync fork**. The "Pulling the latest code" section of the git guide does not apply here.
+- `origin` is Ed's repo and `fork` is the student's. `git fetch origin` is safe: it only downloads, it does not change any branch.
+- To share work, start from Ed's latest `main` and add only the contribution folder:
+
+  ```
+  git fetch origin
+  git checkout --no-track -b share-<topic> origin/main
+  git checkout main -- community_contributions/ruifspinto/<path>
+  git commit -m "<what it is>"
+  git push -u fork share-<topic>
+  ```
+
+  Then open the PR from `share-<topic>`. Never open a PR from `main`.
+- A PR must not change anything outside `community_contributions/`. Share only what is inside it; do not use the bug-fix path in step 6 of the git guide unless the student asks.
+- Keep large result files on a branch of the fork and link to them from the write-up, as the Week 1 Day 2 contribution does with the `week1day2` branch.
