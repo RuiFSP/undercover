@@ -1,5 +1,5 @@
 export type ClaimStatus =
-  "waiting" | "in_progress" | "awaiting_signoff" | "decided";
+  "waiting" | "in_progress" | "awaiting_signoff" | "needs_handler" | "decided";
 
 export type DecisionKind = "approve" | "decline" | "refer";
 
@@ -121,6 +121,14 @@ export interface Activity {
   note: string;
 }
 
+export interface Reading {
+  document: string;
+  version: string;
+  section_id: string;
+  title: string;
+  read_at: string;
+}
+
 export interface ClaimDetail {
   claim_id: string;
   status: ClaimStatus;
@@ -133,6 +141,28 @@ export interface ClaimDetail {
   decision: Decision | null;
   payment: Payment | null;
   activity: Activity[];
+  readings: Reading[];
+  attempts: number;
+}
+
+export type TodoStatus = "todo" | "in_progress" | "done" | "left_for_handler";
+
+export interface RunTodo {
+  claim_id: string;
+  title: string;
+  position: number;
+  status: TodoStatus;
+  updated_at: string;
+}
+
+export interface Run {
+  run_id: number;
+  cap: number;
+  status: "running" | "finished";
+  summary: string | null;
+  started_at: string;
+  finished_at: string | null;
+  todos: RunTodo[];
 }
 
 export interface Handler {
@@ -144,5 +174,6 @@ export interface Handler {
 }
 
 export interface Instructions {
-  instructions: string;
+  queue: string;
+  claim: string;
 }

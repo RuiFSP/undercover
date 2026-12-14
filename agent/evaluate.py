@@ -273,11 +273,19 @@ def main(argv: list[str] | None = None) -> int:
         db.reset_db()
         with TestClient(app) as client:
             agent_main.backend = cast(Any, lambda: _SharedClient(client))
+
+            def work_claim(claim_id: str, thread_id: str) -> str:
+                started = client.post(f"/api/claims/{claim_id}/start")
+                if not started.is_success:
+                    detail = started.json().get("detail", "Could not start claim.")
+                    raise RuntimeError(detail)
+                return agent_main.run(claim_id, thread_id)
+
             expected = load_expected(args.tiny)
             limit = float(db.get_company()["payout_approval_limit"])
             scores = run_evaluation(
                 expected,
-                agent_main.run,
+                work_claim,
                 lambda claim_id: client.get(f"/api/claims/{claim_id}").json(),
                 limit,
             )

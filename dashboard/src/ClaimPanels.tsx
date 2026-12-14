@@ -1,6 +1,7 @@
 import {
   claimTypeLabel,
   DECISION_LABELS,
+  documentLabel,
   money,
   STATUS_LABELS,
   timestamp,
@@ -12,6 +13,7 @@ import type {
   Customer,
   Plan,
   Policy,
+  Reading,
 } from "./types";
 
 export function ClaimHeader({ detail }: { readonly detail: ClaimDetail }) {
@@ -201,6 +203,38 @@ export function ActivityPanel({ activity }: { readonly activity: Activity[] }) {
   );
 }
 
+export function SectionsReadPanel({
+  readings,
+}: {
+  readonly readings: Reading[];
+}) {
+  return (
+    <section className="panel" aria-labelledby="readings-heading">
+      <h3 id="readings-heading">Sections read</h3>
+      {readings.length ? (
+        <ul className="readings">
+          {readings.map((reading) => (
+            <li key={`${reading.document}-${reading.section_id}`}>
+              <span className="reading-doc">
+                {documentLabel(reading.document)}{" "}
+                <span className="reading-version">{reading.version}</span>
+              </span>
+              <span>
+                {reading.section_id}: {reading.title}
+              </span>
+              <time dateTime={reading.read_at}>
+                {timestamp(reading.read_at)}
+              </time>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No sections read yet.</p>
+      )}
+    </section>
+  );
+}
+
 export function DecisionPanel({ detail }: { readonly detail: ClaimDetail }) {
   const { decision, payment } = detail;
   const paymentMissing =
@@ -245,6 +279,11 @@ export function DecisionPanel({ detail }: { readonly detail: ClaimDetail }) {
       ) : null}
       {detail.status === "awaiting_signoff" ? (
         <p className="muted">The payout is held until a handler signs off.</p>
+      ) : null}
+      {detail.status === "needs_handler" ? (
+        <p className="muted">
+          The agent left this claim for a handler after two failed attempts.
+        </p>
       ) : null}
     </section>
   );

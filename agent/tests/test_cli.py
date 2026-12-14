@@ -1,82 +1,69 @@
-from fastapi.testclient import TestClient
+import sys
+
+import pytest
 
 from agent import __main__ as cli
-from agent import main
-from backend.main import app
+from agent.harness import RunResult
 
 
-def use_backend(monkeypatch):
-    monkeypatch.setattr(main, "backend", lambda: TestClient(app))
-
-
-def test_waiting_claims(client, monkeypatch):
-    use_backend(monkeypatch)
-    assert cli.waiting_claims() == [f"CLM-{number}" for number in range(1001, 1026)]
-
-
-def test_claim_summary(client, monkeypatch):
-    use_backend(monkeypatch)
-    assert cli.claim_summary("CLM-1001") == "no decision"
-    client.post("/api/claims/CLM-1001/start")
-    client.post(
-        "/api/claims/CLM-1001/decision",
-        json={
-            "decision": "approve",
-            "payout": 420.0,
-            "reason": "The delay was covered. The receipts support the costs.",
-            "policy_section": "Section 3: Trip Delay",
-        },
-    )
-    assert cli.claim_summary("CLM-1001") == "approve $420.00"
-
-
-def test_run_all_reports_no_waiting_claims(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "waiting_claims", lambda: [])
-    cli.run_all([])
+def test_no_waiting_claims(monkeypatch, capsys):
+    monkeypatch.setattr(cli.harness, "run_queue", lambda **_kwargs: None)
+    assert cli.main([]) == 0
     assert capsys.readouterr().out == "No waiting claims.\n"
 
 
-def test_run_all_reports_a_failure_and_continues(client, monkeypatch, capsys):
-    use_backend(monkeypatch)
-    client.post("/api/claims/CLM-1001/start")
-    monkeypatch.setattr(cli, "waiting_claims", lambda: ["CLM-1001", "CLM-1002"])
+def test_prints_lines_and_summary(monkeypatch, capsys):
+    captured = {}
 
-    def fake_run(claim_id: str, thread_id: str) -> str:
-        if claim_id == "CLM-1001":
-            raise RuntimeError("model failed")
-        return "Done."
+    def fake_run_queue(claim_id=None, cap=None):
+        captured["claim_id"] = claim_id
+        captured["cap"] = cap
+        return RunResult(
+            run_id=1,
+            lines=["CLM-1001: approve $420.00"],
+            summary=(
+                "Worked 1 claims: 1 approved, 0 declined, 0 referred, "
+                "0 left for handler."
+            ),
+        )
 
-    monkeypatch.setattr(cli.main, "run", fake_run)
-    cli.run_all([])
+    monkeypatch.setattr(cli.harness, "run_queue", fake_run_queue)
+    assert cli.main(["--cap", "5"]) == 0
+    assert captured == {"claim_id": None, "cap": 5}
     output = capsys.readouterr().out
-    assert "CLM-1001: failed: model failed" in output
-    assert "CLM-1002: no decision" in output
-    assert "Done." in output
-    assert client.get("/api/claims/CLM-1001").json()["status"] == "waiting"
+    assert "CLM-1001: approve $420.00" in output
+    assert "Worked 1 claims" in output
 
 
-def test_run_all_releases_a_claim_left_without_a_decision(client, monkeypatch, capsys):
-    use_backend(monkeypatch)
-    monkeypatch.setattr(cli, "waiting_claims", lambda: ["CLM-1002"])
+def test_parses_a_named_claim(monkeypatch):
+    captured = {}
 
-    def fake_run(claim_id: str, thread_id: str) -> str:
-        client.post(f"/api/claims/{claim_id}/start")
-        return "I need more time."
+    def fake_run_queue(claim_id=None, cap=None):
+        captured["claim_id"] = claim_id
+        captured["cap"] = cap
 
-    monkeypatch.setattr(cli.main, "run", fake_run)
-    cli.run_all([])
-    output = capsys.readouterr().out
-    assert "CLM-1002: no decision; returned to the queue" in output
-    detail = client.get("/api/claims/CLM-1002").json()
-    assert detail["status"] == "waiting"
-    assert (
-        detail["activity"][-1]["note"]
-        == "Returned to the queue. The agent stopped before recording a decision."
-    )
+    monkeypatch.setattr(cli.harness, "run_queue", fake_run_queue)
+    assert cli.main(["CLM-1002"]) == 0
+    assert captured == {"claim_id": "CLM-1002", "cap": None}
 
 
-def test_run_all_takes_claim_ids_from_the_command_line(client, monkeypatch, capsys):
-    use_backend(monkeypatch)
-    monkeypatch.setattr(cli.main, "run", lambda claim_id, thread_id: "Done.")
-    cli.run_all(["CLM-1001"])
-    assert "CLM-1001: no decision" in capsys.readouterr().out
+def test_rejects_bad_arguments():
+    with pytest.raises(SystemExit):
+        cli.parse_args(["--cap", "5", "CLM-1001"])
+    with pytest.raises(SystemExit):
+        cli.parse_args(["--cap", "0"])
+    with pytest.raises(SystemExit):
+        cli.parse_args(["--cap", "many"])
+
+
+def test_main_reads_sys_argv(monkeypatch):
+    captured = {}
+
+    def fake_run_queue(claim_id=None, cap=None):
+        captured["claim_id"] = claim_id
+        captured["cap"] = cap
+
+    monkeypatch.setattr(cli.harness, "run_queue", fake_run_queue)
+    monkeypatch.setattr(sys, "argv", ["agent", "--cap", "5"])
+    assert cli.main() == 0
+    assert captured == {"claim_id": None, "cap": 5}

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { fetchInstructions } from "./api";
+import type { Instructions } from "./types";
 
 export function InstructionsPage() {
-  const [instructions, setInstructions] = useState<string | null>(null);
+  const [instructions, setInstructions] = useState<Instructions | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -10,7 +11,7 @@ export function InstructionsPage() {
     void fetchInstructions()
       .then((data) => {
         if (active) {
-          setInstructions(data.instructions);
+          setInstructions(data);
         }
       })
       .catch(() => {
@@ -41,7 +42,22 @@ export function InstructionsPage() {
         <p className="notice">Loading the instructions.</p>
       ) : null}
       {!error && instructions !== null ? (
-        <div className="panel instructions">{instructions}</div>
+        <div className="instructions-grid">
+          <section
+            className="panel"
+            aria-labelledby="queue-instructions-heading"
+          >
+            <h3 id="queue-instructions-heading">Running the queue</h3>
+            <div className="instructions">{instructions.queue}</div>
+          </section>
+          <section
+            className="panel"
+            aria-labelledby="claim-instructions-heading"
+          >
+            <h3 id="claim-instructions-heading">Working a claim</h3>
+            <div className="instructions">{instructions.claim}</div>
+          </section>
+        </div>
       ) : null}
     </section>
   );

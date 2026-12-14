@@ -17,7 +17,7 @@ load_dotenv(override=True)
 
 BACKEND_URL = "http://localhost:8000"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openai/gpt-6-luna"
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
 
 
 def backend() -> httpx.Client:
@@ -32,9 +32,9 @@ def _result(response: httpx.Response) -> str:
     return f"Error {response.status_code}: {detail}"
 
 
-def _get(path: str) -> str:
+def _get(path: str, params: dict[str, str] | None = None) -> str:
     with backend() as client:
-        response = client.get(path)
+        response = client.get(path, params=params)
     return _result(response)
 
 
@@ -62,19 +62,30 @@ def get_claim(claim_id: str) -> str:
 
 
 @tool
-def get_policy_wording(claim_id: str) -> str:
-    """Read the policy wording and record that it was read for a claim."""
-    text = _get("/api/policy-wording")
-    if text.startswith("Error "):
-        return text
-    _note(claim_id, "Read the policy wording.")
-    return text
+def list_document_sections(document: str) -> str:
+    """List the sections of `policy_wording` or `claims_manual`."""
+    return _get(f"/api/documents/{document}/sections")
 
 
 @tool
-def start_claim(claim_id: str) -> str:
-    """Start work on a waiting claim."""
-    return _post(f"/api/claims/{claim_id}/start")
+def search_document_sections(query: str) -> str:
+    """Search the policy wording and claims manual for sections."""
+    return _get("/api/documents/search", params={"query": query})
+
+
+@tool
+def read_document_section(claim_id: str, document: str, section_id: str) -> str:
+    """Read a `policy_wording` or `claims_manual` section for a claim."""
+    section = _get(f"/api/documents/{document}/sections/{section_id}")
+    if section.startswith("Error "):
+        return section
+    recorded = _post(
+        f"/api/claims/{claim_id}/readings",
+        {"document": document, "section_id": section_id},
+    )
+    if recorded.startswith("Error "):
+        return recorded
+    return section
 
 
 @tool
@@ -110,9 +121,10 @@ def pay_claim(claim_id: str, amount: float) -> str:
 
 
 TOOLS = [
-    start_claim,
     get_claim,
-    get_policy_wording,
+    list_document_sections,
+    search_document_sections,
+    read_document_section,
     log_step,
     record_decision,
     pay_claim,
@@ -120,27 +132,31 @@ TOOLS = [
 
 
 def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
+    """Return the default DeepSeek model or the model named in MODEL_NAME."""
     name = os.getenv("MODEL_NAME")
     return ChatOpenAI(
         model=name or DEFAULT_MODEL,
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
         reasoning_effort=None if name else "low",
+        timeout=60,
+        max_retries=0,
     )
 
 
-def instructions() -> str:
-    """Return the agent's instructions from the backend."""
+def instructions(kind: str) -> str:
+    """Return the queue or claim instructions from the backend."""
     with backend() as client:
         response = client.get("/api/instructions")
         response.raise_for_status()
-        return response.json()["instructions"]
+        return response.json()[kind]
 
 
 def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
-    """Run the agent on one claim and return its final reply."""
-    agent = create_agent(llm or model(), tools=TOOLS, system_prompt=instructions())
+    """Work one started claim with a fresh agent and return its final reply."""
+    agent = create_agent(
+        llm or model(), tools=TOOLS, system_prompt=instructions("claim")
+    )
     result = agent.invoke(
         {"messages": [{"role": "user", "content": f"Work claim {claim_id}."}]},
         config={"configurable": {"thread_id": thread_id}},

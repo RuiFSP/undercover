@@ -8,6 +8,7 @@ import {
   CustomerPanel,
   DecisionPanel,
   PolicyPanel,
+  SectionsReadPanel,
 } from "./ClaimPanels";
 import { money } from "./format";
 import type { ClaimDetail, Handler } from "./types";
@@ -92,6 +93,7 @@ export function ClaimPage({ claimId }: { readonly claimId: string }) {
       <div className="claim-grid">
         <div className="stack">
           <ClaimBody claim={detail.claim} />
+          <SectionsReadPanel readings={detail.readings} />
           <ActivityPanel activity={detail.activity} />
         </div>
         <aside className="stack">

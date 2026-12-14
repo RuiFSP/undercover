@@ -1,31 +1,38 @@
 import { useEffect, useState } from "react";
-import { fetchQueue } from "./api";
+import { fetchCurrentRun, fetchQueue } from "./api";
 import {
   claimTypeLabel,
   DECISION_LABELS,
   money,
   STATUS_LABELS,
+  TODO_STATUS_LABELS,
 } from "./format";
-import type { ClaimStatus, QueueClaim } from "./types";
+import type { ClaimStatus, QueueClaim, Run } from "./types";
 
 const STATUSES: ClaimStatus[] = [
   "waiting",
   "in_progress",
   "awaiting_signoff",
+  "needs_handler",
   "decided",
 ];
 
 export function QueuePage() {
   const [claims, setClaims] = useState<QueueClaim[] | null>(null);
+  const [run, setRun] = useState<Run | null | undefined>(undefined);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
-        const data = await fetchQueue();
+        const [data, current] = await Promise.all([
+          fetchQueue(),
+          fetchCurrentRun(),
+        ]);
         if (active) {
           setClaims(data);
+          setRun(current);
           setError("");
         }
       } catch {
@@ -62,6 +69,45 @@ export function QueuePage() {
         </div>
         {error ? <p className="error">{error}</p> : null}
       </div>
+
+      <section className="panel run-panel" aria-labelledby="run-heading">
+        <div className="page-head">
+          <div>
+            <p className="eyebrow">Current run</p>
+            <h3 id="run-heading">To-do list</h3>
+          </div>
+          {run ? (
+            <p className="run-meta">
+              Cap {run.cap} claims.{" "}
+              {run.status === "running" ? "Running." : "Finished."}
+            </p>
+          ) : null}
+        </div>
+        {run === null ? <p className="muted">No run has started.</p> : null}
+        {run?.todos.length === 0 ? (
+          <p className="muted">No items planned yet.</p>
+        ) : null}
+        {run?.todos.length ? (
+          <ol className="todos">
+            {run.todos.map((todo) => (
+              <li key={todo.claim_id}>
+                <a className="claim-id" href={`#/claims/${todo.claim_id}`}>
+                  {todo.claim_id}
+                </a>
+                <span className="todo-title">{todo.title}</span>
+                <span className={`todo-chip todo-chip-${todo.status}`}>
+                  {TODO_STATUS_LABELS[todo.status]}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {run?.summary ? (
+          <p className="run-summary">
+            <strong>Summary</strong> {run.summary}
+          </p>
+        ) : null}
+      </section>
 
       <div className="status-counts">
         {STATUSES.map((status) => (

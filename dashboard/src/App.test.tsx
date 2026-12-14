@@ -7,254 +7,21 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { ClaimDetail, Handler, Instructions, QueueClaim } from "./types";
-
-const queueClaims: QueueClaim[] = [
-  {
-    claim_id: "CLM-1001",
-    customer_name: "Maya Patel",
-    claim_type: "trip_delay",
-    summary: "Flight home canceled by the airline",
-    amount_claimed: 420,
-    submitted_on: "2026-06-24",
-    status: "waiting",
-    decision: null,
-    payout: null,
-  },
-  {
-    claim_id: "CLM-1002",
-    customer_name: "Tom Becker",
-    claim_type: "baggage",
-    summary: "Suitcase lost on a connecting flight",
-    amount_claimed: 1150,
-    submitted_on: "2026-07-20",
-    status: "in_progress",
-    decision: null,
-    payout: null,
-  },
-  {
-    claim_id: "CLM-1003",
-    customer_name: "Aiko Tanaka",
-    claim_type: "emergency_medical",
-    summary: "Hospital visit abroad after a fall",
-    amount_claimed: 3800,
-    submitted_on: "2026-07-02",
-    status: "awaiting_signoff",
-    decision: "approve",
-    payout: 1150,
-  },
-  {
-    claim_id: "CLM-1004",
-    customer_name: "Danielle Okafor",
-    claim_type: "baggage_delay",
-    summary: "Checked bag arrived 31 hours late",
-    amount_claimed: 186,
-    submitted_on: "2026-07-08",
-    status: "decided",
-    decision: "decline",
-    payout: 0,
-  },
-  {
-    claim_id: "CLM-1005",
-    customer_name: "Oliver Grant",
-    claim_type: "passport",
-    summary: "Passport eaten by a giraffe at breakfast",
-    amount_claimed: 243,
-    submitted_on: "2026-07-11",
-    status: "decided",
-    decision: "refer",
-    payout: 0,
-  },
-];
-
-const handlers: Handler[] = [
-  {
-    handler_id: "HND-01",
-    name: "Dana Whitfield",
-    role: "Senior Claims Handler",
-    email: "dana.whitfield@undercover.example",
-    can_approve_over_limit: true,
-  },
-  {
-    handler_id: "HND-02",
-    name: "Marcus Oyelaran",
-    role: "Claims Handler",
-    email: "marcus.oyelaran@undercover.example",
-    can_approve_over_limit: true,
-  },
-];
-
-const baseDetail: ClaimDetail = {
-  claim_id: "CLM-1001",
-  status: "waiting",
-  claim: {
-    claim_id: "CLM-1001",
-    policy_id: "POL-2001",
-    customer_id: "CUS-3001",
-    claim_type: "trip_delay",
-    submitted_on: "2026-06-24",
-    incident_date: "2026-06-18",
-    incident_location: "Rome, Italy",
-    summary: "Flight home canceled by the airline",
-    story: "My flight home from Rome was canceled because of a crew problem.",
-    items: [
-      {
-        description: "Airport hotel, one night",
-        category: "accommodation",
-        amount: 245,
-      },
-      { description: "Dinner and breakfast", category: "meals", amount: 95 },
-      {
-        description: "Taxis to the airport",
-        category: "transport",
-        amount: 80,
-      },
-    ],
-    amount_claimed: 420,
-    documents: [
-      {
-        name: "Meridian Air cancellation notice",
-        type: "carrier_report",
-        content: "The flight was canceled because of crew availability.",
-      },
-    ],
-  },
-  policy: {
-    policy_id: "POL-2001",
-    customer_id: "CUS-3001",
-    plan: "premium",
-    add_ons: [],
-    purchased_on: "2026-04-22",
-    sold_through: "Meridian Air checkout",
-    trip: {
-      destination: "Rome, Italy",
-      departs_on: "2026-06-10",
-      returns_on: "2026-06-18",
-      trip_cost: 3100,
-    },
-    travelers: ["Maya Patel"],
-    status: "active",
-  },
-  customer: {
-    customer_id: "CUS-3001",
-    name: "Maya Patel",
-    email: "maya.patel@example.com",
-    phone: "+1 201 555 0143",
-    date_of_birth: "1988-03-14",
-    customer_since: "2023-04-11",
-    address: {
-      street: "48 Wayne Street, Apt 5C",
-      city: "Jersey City",
-      state: "NJ",
-      zip: "07302",
-    },
-    previous_claims: [
-      {
-        claim_id: "CLM-0412",
-        filed_on: "2024-08-19",
-        incident_date: "2024-08-09",
-        claim_type: "baggage_delay",
-        summary: "Checked bag arrived 30 hours late in Lisbon",
-        outcome: "approved",
-        amount_paid: 140,
-      },
-    ],
-  },
-  plan: {
-    plan: "premium",
-    name: "UnderCover Premium",
-    trip_delay_max: 800,
-    baggage_max: 1500,
-    per_item_limit: 300,
-    passport_max: 250,
-    emergency_medical_max: 100000,
-    deductible: 50,
-  },
-  approval_limit: 1000,
-  currency: "USD",
-  decision: null,
-  payment: null,
-  activity: [],
-};
-
-const decidedDetail: ClaimDetail = {
-  ...baseDetail,
-  status: "decided",
-  decision: {
-    decision: "approve",
-    payout: 420,
-    reason: "The delay was covered. The receipts support the costs.",
-    policy_section: "Section 3: Trip Delay",
-    decided_at: "2026-06-25T10:00:00+00:00",
-  },
-  payment: {
-    amount: 420,
-    paid_at: "2026-06-25T10:00:02+00:00",
-    signed_off_by: null,
-    signed_off_by_name: null,
-    signed_off_at: null,
-  },
-  activity: [
-    {
-      at: "2026-06-25T09:59:00+00:00",
-      note: "Checked the delay against the policy.",
-    },
-  ],
-};
-
-const awaitingDetail: ClaimDetail = {
-  ...baseDetail,
-  claim_id: "CLM-1002",
-  status: "awaiting_signoff",
-  decision: {
-    decision: "approve",
-    payout: 1150,
-    reason: "The suitcase was lost and the items are covered.",
-    policy_section: "Section 5: Baggage and Personal Effects",
-    decided_at: "2026-06-25T10:00:00+00:00",
-  },
-  activity: [
-    {
-      at: "2026-06-25T09:59:00+00:00",
-      note: "The payout is held for sign-off.",
-    },
-  ],
-};
-
-const signedOffDetail: ClaimDetail = {
-  ...awaitingDetail,
-  status: "decided",
-  payment: {
-    amount: 1150,
-    paid_at: "2026-06-25T10:02:00+00:00",
-    signed_off_by: "HND-02",
-    signed_off_by_name: "Marcus Oyelaran",
-    signed_off_at: "2026-06-25T10:02:00+00:00",
-  },
-};
-
-function json(body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-function requestUrl(input: RequestInfo | URL): string {
-  if (typeof input === "string") {
-    return input;
-  }
-  if (input instanceof URL) {
-    return input.pathname;
-  }
-  return input.url;
-}
-
-function stubFetch(
-  handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
-) {
-  vi.stubGlobal("fetch", vi.fn(handler));
-}
+import {
+  awaitingDetail,
+  baseDetail,
+  decidedDetail,
+  handlers,
+  json,
+  needsHandlerDetail,
+  notFound,
+  queueClaims,
+  requestUrl,
+  runningRun,
+  signedOffDetail,
+  stubFetch,
+} from "./testData";
+import type { Instructions, Run } from "./types";
 
 beforeEach(() => {
   window.location.hash = "";
@@ -266,12 +33,16 @@ afterEach(() => {
   window.location.hash = "";
 });
 
-it("shows the queue with every status", async () => {
+it("shows the queue with every status and no run", async () => {
   stubFetch((input) => {
-    if (requestUrl(input) === "/api/claims") {
+    const url = requestUrl(input);
+    if (url === "/api/claims") {
       return Promise.resolve(json(queueClaims));
     }
-    throw new Error(`Unexpected request: ${requestUrl(input)}`);
+    if (url === "/api/runs/current") {
+      return Promise.resolve(notFound());
+    }
+    throw new Error(`Unexpected request: ${url}`);
   });
 
   render(<App />);
@@ -281,13 +52,80 @@ it("shows the queue with every status", async () => {
   expect(within(table).getByText("Waiting")).toBeDefined();
   expect(within(table).getByText("In progress")).toBeDefined();
   expect(within(table).getByText("Waiting for sign-off")).toBeDefined();
+  expect(within(table).getByText("Left for handler")).toBeDefined();
   expect(within(table).getAllByText("Decided")).toHaveLength(2);
-  expect(within(table).getAllByText("None yet")).toHaveLength(2);
+  expect(within(table).getAllByText("None yet")).toHaveLength(3);
   expect(within(table).getByTitle("Approved").textContent).toContain(
     "$1,150.00",
   );
   expect(within(table).getByTitle("Declined")).toBeDefined();
   expect(within(table).getByTitle("Referred")).toBeDefined();
+  expect(screen.getByText("No run has started.")).toBeDefined();
+});
+
+it("shows the current run to-do list", async () => {
+  stubFetch((input) => {
+    const url = requestUrl(input);
+    if (url === "/api/claims") {
+      return Promise.resolve(json(queueClaims));
+    }
+    if (url === "/api/runs/current") {
+      return Promise.resolve(json(runningRun));
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  render(<App />);
+  expect(
+    await screen.findByRole("heading", { name: "To-do list" }),
+  ).toBeDefined();
+  expect(screen.getByText("Cap 5 claims. Running.")).toBeDefined();
+  expect(screen.getByText("Review CLM-1001: delayed flight")).toBeDefined();
+  expect(screen.getByText("To do")).toBeDefined();
+  expect(screen.getAllByText("In progress").length).toBeGreaterThan(0);
+  expect(screen.getByText("Done")).toBeDefined();
+  expect(screen.getAllByText("Left for handler").length).toBeGreaterThan(0);
+});
+
+it("shows a finished run summary", async () => {
+  const finishedRun: Run = {
+    ...runningRun,
+    status: "finished",
+    summary:
+      "Worked 4 claims: 2 approved, 1 declined, 0 referred, 1 left for handler.",
+    finished_at: "2026-06-25T10:00:00+00:00",
+  };
+  stubFetch((input) => {
+    const url = requestUrl(input);
+    if (url === "/api/claims") {
+      return Promise.resolve(json(queueClaims));
+    }
+    if (url === "/api/runs/current") {
+      return Promise.resolve(json(finishedRun));
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  render(<App />);
+  expect(await screen.findByText(/Worked 4 claims: 2 approved/)).toBeDefined();
+  expect(screen.getByText("Cap 5 claims. Finished.")).toBeDefined();
+});
+
+it("shows an empty to-do list before the agent plans", async () => {
+  const emptyRun: Run = { ...runningRun, todos: [] };
+  stubFetch((input) => {
+    const url = requestUrl(input);
+    if (url === "/api/claims") {
+      return Promise.resolve(json(queueClaims));
+    }
+    if (url === "/api/runs/current") {
+      return Promise.resolve(json(emptyRun));
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  render(<App />);
+  expect(await screen.findByText("No items planned yet.")).toBeDefined();
 });
 
 it("shows a queue error", async () => {
@@ -325,6 +163,53 @@ it("shows a claim in full", async () => {
   ).toBeDefined();
   expect(screen.getByText("UnderCover Premium")).toBeDefined();
   expect(screen.getByText("POL-2001")).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Sections read" })).toBeDefined();
+  expect(screen.getByText("7: Interpretation notes")).toBeDefined();
+  expect(
+    screen.getByText("Read Claims manual section 7: Interpretation notes."),
+  ).toBeDefined();
+});
+
+it("shows a claim left for a handler", async () => {
+  window.location.hash = "#/claims/CLM-1006";
+  stubFetch((input) => {
+    const url = requestUrl(input);
+    if (url === "/api/claims/CLM-1006") {
+      return Promise.resolve(json(needsHandlerDetail));
+    }
+    if (url === "/api/handlers") {
+      return Promise.resolve(json(handlers));
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  render(<App />);
+  expect(await screen.findByText("Left for handler")).toBeDefined();
+  expect(
+    screen.getByText(
+      "The agent left this claim for a handler after two failed attempts.",
+    ),
+  ).toBeDefined();
+  expect(
+    screen.getByText("Attempt 2 failed: provider timeout Left for a handler."),
+  ).toBeDefined();
+});
+
+it("shows no sections read for an untouched claim", async () => {
+  window.location.hash = "#/claims/CLM-1001";
+  stubFetch((input) => {
+    const url = requestUrl(input);
+    if (url === "/api/claims/CLM-1001") {
+      return Promise.resolve(json(baseDetail));
+    }
+    if (url === "/api/handlers") {
+      return Promise.resolve(json(handlers));
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  render(<App />);
+  expect(await screen.findByText("No sections read yet.")).toBeDefined();
 });
 
 it("shows a claim error", async () => {
@@ -376,11 +261,11 @@ it("signs off an over-limit payout", async () => {
   ).toBeDefined();
 });
 
-it("shows the instructions read only", async () => {
+it("shows both instruction sets read only", async () => {
   window.location.hash = "#/instructions";
   const response: Instructions = {
-    instructions:
-      "# UnderCover Agent instructions\n\nYou are the UnderCover Agent.",
+    queue: "# Running the queue\n\nChoose the order of waiting claims.",
+    claim: "# Working a claim\n\nYou are the UnderCover Agent.",
   };
   stubFetch((input) => {
     if (requestUrl(input) === "/api/instructions") {
@@ -393,6 +278,13 @@ it("shows the instructions read only", async () => {
   expect(
     await screen.findByRole("heading", { name: "Agent instructions" }),
   ).toBeDefined();
+  expect(
+    screen.getByRole("heading", { name: "Running the queue" }),
+  ).toBeDefined();
+  expect(
+    screen.getByRole("heading", { name: "Working a claim" }),
+  ).toBeDefined();
+  expect(screen.getByText(/Choose the order of waiting claims/)).toBeDefined();
   expect(screen.getByText(/You are the UnderCover Agent/)).toBeDefined();
   expect(screen.getByText("Read only")).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
