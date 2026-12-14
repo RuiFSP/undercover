@@ -15,7 +15,6 @@ from backend.main import app  # noqa: E402
 def fresh_database():
     db.reset_db()
     yield
-    db.reset_db()
 
 
 @pytest.fixture

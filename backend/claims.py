@@ -7,9 +7,10 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend import db
+from backend import db, documents
 
 DECISIONS = ("approve", "decline", "refer")
+MAX_ATTEMPTS = 2
 
 
 def _claim_or_404(connection: Any, claim_id: str) -> dict[str, Any]:
@@ -67,6 +68,55 @@ def add_activity(claim_id: str, note: str) -> dict[str, Any]:
     return _detail(claim_id)
 
 
+def record_reading(claim_id: str, document: str, section_id: str) -> dict[str, Any]:
+    """Record that a claim read one document section."""
+    with closing(db.connect()) as connection, connection:
+        row = _claim_or_404(connection, claim_id)
+        if row["status"] == "decided":
+            raise HTTPException(
+                status_code=409,
+                detail="Claim is decided, so it cannot take a reading.",
+            )
+        if document not in documents.FILES:
+            raise HTTPException(
+                status_code=404, detail=f"Document {document} not found."
+            )
+        section = documents.get_section(document, section_id)
+        if section is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Section {section_id} not found in {document}.",
+            )
+        existing = connection.execute(
+            "SELECT id FROM readings WHERE claim_id = ? AND document = ? "
+            "AND section_id = ?",
+            (claim_id, document, section_id),
+        ).fetchone()
+        if existing is None:
+            connection.execute(
+                """
+                INSERT INTO readings
+                (claim_id, document, section_id, title, version, read_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    claim_id,
+                    document,
+                    section_id,
+                    section["title"],
+                    section["version"],
+                    db.utc_now(),
+                ),
+            )
+            _event(
+                connection,
+                claim_id,
+                f"Read {documents.label(document)} section {section_id}: "
+                f"{section['title']}.",
+            )
+    return _detail(claim_id)
+
+
 def release(claim_id: str, note: str) -> dict[str, Any]:
     """Return an undecided claim in progress to the queue."""
     with closing(db.connect()) as connection, connection:
@@ -80,6 +130,36 @@ def release(claim_id: str, note: str) -> dict[str, Any]:
             "UPDATE claims SET status = 'waiting' WHERE claim_id = ?", (claim_id,)
         )
         _event(connection, claim_id, f"Returned to the queue. {note}")
+    return _detail(claim_id)
+
+
+def record_failure(claim_id: str, note: str) -> dict[str, Any]:
+    """Count a failed attempt before a decision."""
+    with closing(db.connect()) as connection, connection:
+        row = _claim_or_404(connection, claim_id)
+        if row["status"] != "in_progress":
+            raise HTTPException(
+                status_code=409,
+                detail=f"Claim is {row['status']}, so it cannot take a failure.",
+            )
+        if row["decision"]:
+            raise HTTPException(status_code=409, detail="Claim already has a decision.")
+        attempts = int(row["attempts"] or 0) + 1
+        if attempts >= MAX_ATTEMPTS:
+            status = "needs_handler"
+            outcome = "Left for a handler."
+        else:
+            status = "waiting"
+            outcome = "Returned to the queue."
+        connection.execute(
+            "UPDATE claims SET status = ?, attempts = ? WHERE claim_id = ?",
+            (status, attempts, claim_id),
+        )
+        _event(
+            connection,
+            claim_id,
+            f"Attempt {attempts} failed: {note} {outcome}",
+        )
     return _detail(claim_id)
 
 

@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS claims (
     claim_id TEXT PRIMARY KEY,
     payload TEXT NOT NULL,
     status TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
     decision TEXT,
     payout REAL,
     reason TEXT,
@@ -34,6 +35,16 @@ CREATE TABLE IF NOT EXISTS activity (
     claim_id TEXT NOT NULL,
     at TEXT NOT NULL,
     note TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS readings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_id TEXT NOT NULL,
+    document TEXT NOT NULL,
+    section_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    version TEXT NOT NULL,
+    read_at TEXT NOT NULL,
+    UNIQUE(claim_id, document, section_id)
 );
 CREATE TABLE IF NOT EXISTS policies (
     policy_id TEXT PRIMARY KEY,
@@ -54,6 +65,24 @@ CREATE TABLE IF NOT EXISTS company (
 CREATE TABLE IF NOT EXISTS handlers (
     handler_id TEXT PRIMARY KEY,
     payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS runs (
+    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cap INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    summary TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS run_todos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL,
+    claim_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(run_id, claim_id)
 );
 """
 
@@ -85,6 +114,13 @@ def init_db() -> int:
     """Create the schema and seed it when the queue is empty."""
     with closing(connect()) as connection, connection:
         connection.executescript(SCHEMA)
+        columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(claims)")
+        }
+        if "attempts" not in columns:
+            connection.execute(
+                "ALTER TABLE claims ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0"
+            )
         count = connection.execute("SELECT COUNT(*) FROM claims").fetchone()[0]
         if count:
             return 0
@@ -191,6 +227,45 @@ def get_activity(claim_id: str) -> list[dict[str, Any]]:
     )
 
 
+def get_run(run_id: int) -> dict[str, Any] | None:
+    """Return one run row."""
+    return _query_one("SELECT * FROM runs WHERE run_id = ?", (run_id,))
+
+
+def get_latest_run() -> dict[str, Any] | None:
+    """Return the most recent run row."""
+    return _query_one("SELECT * FROM runs ORDER BY run_id DESC LIMIT 1", ())
+
+
+def get_run_todos(run_id: int) -> list[dict[str, Any]]:
+    """Return a run's to-do items in order."""
+    return _query_all(
+        "SELECT claim_id, title, position, status, updated_at "
+        "FROM run_todos WHERE run_id = ? ORDER BY position, id",
+        (run_id,),
+    )
+
+
+def run_detail(run_id: int) -> dict[str, Any] | None:
+    """Return a run with its ordered to-do items."""
+    row = get_run(run_id)
+    if row is None:
+        return None
+    return {
+        **row,
+        "todos": get_run_todos(run_id),
+    }
+
+
+def get_readings(claim_id: str) -> list[dict[str, Any]]:
+    """Return the document sections a claim has read."""
+    return _query_all(
+        "SELECT document, version, section_id, title, read_at FROM readings "
+        "WHERE claim_id = ? ORDER BY id",
+        (claim_id,),
+    )
+
+
 def list_claim_rows() -> list[dict[str, Any]]:
     """Return every claim row in queue order."""
     return _query_all("SELECT * FROM claims ORDER BY claim_id", ())
@@ -261,4 +336,6 @@ def get_claim_detail(claim_id: str) -> dict[str, Any] | None:
         "decision": decision,
         "payment": payment,
         "activity": get_activity(claim_id),
+        "readings": get_readings(claim_id),
+        "attempts": row["attempts"],
     }
