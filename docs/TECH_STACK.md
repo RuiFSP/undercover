@@ -1,9 +1,9 @@
 # Tech stack
 
-- `backend/`: FastAPI and SQLite. Every API operation has an `operation_id`, a one-line docstring and no optional inputs. Paying a claim is a separate operation that takes the amount.
-- `agent/`: LangChain's `create_agent` on OpenRouter, with one entry point that takes a claim id and a thread id. It reaches claims and its instructions only through the backend's API. It uses `openai/gpt-6-luna` with low reasoning effort by default, or the model in the environment variable `MODEL_NAME` if set, such as `openrouter/free`.
-- `dashboard/`: React, Vite and TypeScript.
+- `backend/`: FastAPI and SQLite. Every API operation has an `operation_id`, a one-line docstring and no optional inputs. Paying a claim is a separate operation that takes the amount. It stores the claim queue, document sections and what each claim read, runs and their to-do lists, failure counts and the left-for-handler state.
+- `agent/`: LangChain's `create_agent` on OpenRouter inside our own plain Python harness, with separate instructions for running the queue and working a claim. The queue planner chooses the order and writes the to-do list; each claim is worked by a fresh claim subagent with a clean message list. It reaches claims, document sections and its instructions only through the backend's API. The default model is `deepseek/deepseek-v4.1-flash` with low reasoning effort, or the model in the environment variable `MODEL_NAME` if set, such as `openrouter/free`.
+- `dashboard/`: React, Vite and TypeScript. It shows the current run's to-do list and summary, the claim in full with the sections read, and both instruction sets.
 - `e2e/`: Playwright tests.
-- `data/`: the business data the backend starts from. The agent never sees `data/evals/`, which holds the answer key.
+- `data/`: the business data the backend starts from, including the policy wording and claims manual. The agent never sees `data/evals/`, which holds the answer key.
 
 Python 3.12 with uv, all in the root `pyproject.toml`. Node 26. The OpenRouter key is `OPENROUTER_API_KEY` in `.env`.

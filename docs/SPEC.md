@@ -1,33 +1,42 @@
-# The claims pilot
+# The claims agent
 
 From the head of claims operations at UnderCover Travel Insurance.
 
 ## How claims work today
 
-UnderCover sells travel insurance on three plans: Economy, Premium and First. Our three claims handlers work through a queue of claims by hand. For each claim, a handler reads the customer's story and documents and checks them against the policy and our policy wording. Then they approve the claim with a payout, decline it or refer it. A claim is referred when it needs someone's judgment or more information, as the claims manual explains.
+UnderCover sells travel insurance on three plans: Economy, Premium and First. Our three claims handlers work through a queue of claims by hand. For each claim, a handler reads the customer's story and documents and checks them against the policy wording and the claims manual. Then they approve the claim with a payout, decline it or refer it. A claim is referred when it needs someone's judgment or more information, as the claims manual explains.
 
-## The pilot
+## The agent
 
 We want an AI agent, the UnderCover Agent, to work the queue the way a handler does. For each claim it should:
 
-- read the claim, the customer's policy and claim history, and the policy wording
+- read the claim, the customer's policy and claim history, the policy wording and the claims manual
 - approve, decline or refer the claim
 - work out the payout when it approves
-- explain the decision in two or three sentences, along with the relevant section of the policy
+- explain the decision in two or three sentences, along with the relevant section of the policy wording and, when the manual supplies the rule, the manual section
 
 Our goal is to handle claims straight through, as accurately as our handlers do.
 
+## Running the queue
+
+- The agent starts once and works every waiting claim in the queue, choosing the order itself, then finishes with a short summary for the handlers.
+- For trials a run can be capped at a number of claims, leaving the rest waiting. A run can also work one named claim.
+- The agent plans its work as a to-do list and keeps it up to date as it goes. Each item is to do, in progress, done or left for a handler. The queue page shows the list for the current run.
+- The agent hands each claim to a fresh subagent that works that one claim from a clean start and reports back in a line: the decision and payout, or what went wrong. Every step on a claim is recorded on that claim.
+- For each claim the agent finds and reads the sections of the policy wording and claims manual it needs, rather than being handed whole documents. The claim page shows what it read.
+- Problems are put right automatically. Timeouts, errors from the model provider and failed steps never stop the run or leave a claim stuck in progress. A claim that fails before it is decided goes back in the queue to be tried again, and a claim that fails twice is left for a handler. No claim is ever decided or paid twice. Before the run finishes, the agent checks that it has not missed a waiting claim within its cap.
+
 ## What the team needs to see
 
-- The queue, with where each claim stands: waiting, in progress, waiting for sign-off or decided.
-- Each claim in full, with the agent's decision and its reasons.
-- What the agent is doing on a claim while it works, step by step.
-- The agent's instructions, read only.
+- The queue, with where each claim stands: waiting, in progress, waiting for sign-off, left for handler or decided.
+- The current run's to-do list and summary.
+- Each claim in full, with the agent's decision, its reasons, the sections of the wording and manual it read, and what the agent did step by step.
+- The agent's instructions for running the queue and for working a claim, read only.
 
 ## Rules
 
 - A payout over $1,000 needs a handler's sign-off. The agent can approve such a claim, but the payment waits until a handler signs off. The system must block the payment until then, even if the agent tries to pay.
-- Decisions follow the policy wording.
+- Decisions follow the policy wording and the claims manual. The wording comes first; the manual covers what the wording leaves open.
 - Our handlers' own decisions on these claims are in `data/evals/`. We use them to check the agent's work. The agent must never see them.
 - Amounts are in US dollars.
 
@@ -37,7 +46,7 @@ Everything is in `data/`, described in `data/README.md`: the claims queue, the p
 
 ## Not for now
 
-- The claims manual. For the pilot, the agent works from the policy wording alone.
 - No sign-in. Everyone who uses the screens sees everything.
 - No real payments.
 - No messages to customers.
+- Starting the agent from the dashboard. The command line starts it.
