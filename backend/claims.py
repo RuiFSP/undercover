@@ -2,38 +2,22 @@
 
 from __future__ import annotations
 
-from contextlib import closing
+import sqlite3
 from typing import Any
 
 from fastapi import HTTPException
 
-from backend import db, documents
+from backend import db, documents, records
 
 DECISIONS = ("approve", "decline", "refer")
 MAX_ATTEMPTS = 2
 
 
-def _claim_or_404(connection: Any, claim_id: str) -> dict[str, Any]:
-    row = connection.execute(
-        "SELECT * FROM claims WHERE claim_id = ?", (claim_id,)
-    ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail=f"Claim {claim_id} not found.")
-    return dict(row)
-
-
-def _event(connection: Any, claim_id: str, note: str) -> None:
+def _event(connection: sqlite3.Connection, claim_id: str, note: str) -> None:
     connection.execute(
         "INSERT INTO activity (claim_id, at, note) VALUES (?, ?, ?)",
         (claim_id, db.utc_now(), note),
     )
-
-
-def _detail(claim_id: str) -> dict[str, Any]:
-    detail = db.get_claim_detail(claim_id)
-    if detail is None:
-        raise HTTPException(status_code=404, detail=f"Claim {claim_id} not found.")
-    return detail
 
 
 def _money(amount: float) -> str:
@@ -42,8 +26,8 @@ def _money(amount: float) -> str:
 
 def start(claim_id: str) -> dict[str, Any]:
     """Start work on a waiting claim."""
-    with closing(db.connect()) as connection, connection:
-        _claim_or_404(connection, claim_id)
+    with db.transaction() as connection:
+        records.claim_row_or_404(connection, claim_id)
         updated = connection.execute(
             "UPDATE claims SET status = 'in_progress' "
             "WHERE claim_id = ? AND status = 'waiting'",
@@ -57,21 +41,21 @@ def start(claim_id: str) -> dict[str, Any]:
 
 def add_activity(claim_id: str, note: str) -> dict[str, Any]:
     """Record one step on a claim."""
-    with closing(db.connect()) as connection, connection:
-        row = _claim_or_404(connection, claim_id)
+    with db.transaction() as connection:
+        row = records.claim_row_or_404(connection, claim_id)
         if row["status"] == "decided":
             raise HTTPException(
                 status_code=409,
                 detail="Claim is decided, so it cannot take activity.",
             )
         _event(connection, claim_id, note)
-    return _detail(claim_id)
+    return records.claim_detail_or_404(claim_id)
 
 
 def record_reading(claim_id: str, document: str, section_id: str) -> dict[str, Any]:
     """Record that a claim read one document section."""
-    with closing(db.connect()) as connection, connection:
-        row = _claim_or_404(connection, claim_id)
+    with db.transaction() as connection:
+        row = records.claim_row_or_404(connection, claim_id)
         if row["status"] == "decided":
             raise HTTPException(
                 status_code=409,
@@ -114,13 +98,13 @@ def record_reading(claim_id: str, document: str, section_id: str) -> dict[str, A
                 f"Read {documents.label(document)} section {section_id}: "
                 f"{section['title']}.",
             )
-    return _detail(claim_id)
+    return records.claim_detail_or_404(claim_id)
 
 
 def release(claim_id: str, note: str) -> dict[str, Any]:
     """Return an undecided claim in progress to the queue."""
-    with closing(db.connect()) as connection, connection:
-        row = _claim_or_404(connection, claim_id)
+    with db.transaction() as connection:
+        row = records.claim_row_or_404(connection, claim_id)
         if row["status"] != "in_progress" or row["decision"]:
             raise HTTPException(
                 status_code=409,
@@ -130,13 +114,13 @@ def release(claim_id: str, note: str) -> dict[str, Any]:
             "UPDATE claims SET status = 'waiting' WHERE claim_id = ?", (claim_id,)
         )
         _event(connection, claim_id, f"Returned to the queue. {note}")
-    return _detail(claim_id)
+    return records.claim_detail_or_404(claim_id)
 
 
 def record_failure(claim_id: str, note: str) -> dict[str, Any]:
     """Count a failed attempt before a decision."""
-    with closing(db.connect()) as connection, connection:
-        row = _claim_or_404(connection, claim_id)
+    with db.transaction() as connection:
+        row = records.claim_row_or_404(connection, claim_id)
         if row["status"] != "in_progress":
             raise HTTPException(
                 status_code=409,
@@ -160,7 +144,7 @@ def record_failure(claim_id: str, note: str) -> dict[str, Any]:
             claim_id,
             f"Attempt {attempts} failed: {note} {outcome}",
         )
-    return _detail(claim_id)
+    return records.claim_detail_or_404(claim_id)
 
 
 def record_decision(
@@ -180,8 +164,8 @@ def record_decision(
     if decision != "approve" and payout != 0:
         raise HTTPException(status_code=422, detail="Only an approval has a payout.")
     limit = db.get_company()["payout_approval_limit"]
-    with closing(db.connect()) as connection, connection:
-        row = _claim_or_404(connection, claim_id)
+    with db.transaction() as connection:
+        row = records.claim_row_or_404(connection, claim_id)
         if row["status"] != "in_progress":
             raise HTTPException(
                 status_code=409,
@@ -220,13 +204,13 @@ def record_decision(
             ),
         )
         _event(connection, claim_id, note)
-    return _detail(claim_id)
+    return records.claim_detail_or_404(claim_id)
 
 
 def pay(claim_id: str, amount: float) -> dict[str, Any]:
     """Pay an approved claim."""
-    with closing(db.connect()) as connection, connection:
-        row = _claim_or_404(connection, claim_id)
+    with db.transaction() as connection:
+        row = records.claim_row_or_404(connection, claim_id)
         if row["status"] == "awaiting_signoff":
             raise HTTPException(
                 status_code=409, detail="Payment needs handler sign-off."
@@ -257,7 +241,7 @@ def pay(claim_id: str, amount: float) -> dict[str, Any]:
             (amount, db.utc_now(), claim_id),
         )
         _event(connection, claim_id, f"Paid {_money(amount)}.")
-    return _detail(claim_id)
+    return records.claim_detail_or_404(claim_id)
 
 
 def sign_off(claim_id: str, handler_id: str) -> dict[str, Any]:
@@ -265,8 +249,8 @@ def sign_off(claim_id: str, handler_id: str) -> dict[str, Any]:
     handlers = {handler["handler_id"]: handler for handler in db.get_handlers()}
     if handler_id not in handlers:
         raise HTTPException(status_code=404, detail=f"Handler {handler_id} not found.")
-    with closing(db.connect()) as connection, connection:
-        row = _claim_or_404(connection, claim_id)
+    with db.transaction() as connection:
+        row = records.claim_row_or_404(connection, claim_id)
         if row["status"] != "awaiting_signoff":
             raise HTTPException(
                 status_code=409, detail="Claim is not waiting for sign-off."
@@ -287,4 +271,4 @@ def sign_off(claim_id: str, handler_id: str) -> dict[str, Any]:
             "Signed off by "
             f"{handlers[handler_id]['name']}. Paid {_money(row['payout'])}.",
         )
-    return _detail(claim_id)
+    return records.claim_detail_or_404(claim_id)

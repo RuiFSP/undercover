@@ -138,7 +138,7 @@ test("the instructions page shows both instruction sets", async ({ page }) => {
   await expect(
     page
       .getByRole("region", { name: "Running the queue" })
-      .getByText(/Choose the order from these summaries/),
+      .getByText(/Choose the order from the claim summaries/),
   ).toBeVisible();
   await expect(
     page

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { fetchCurrentRun, fetchQueue } from "./api";
 import {
   claimTypeLabel,
@@ -8,6 +8,7 @@ import {
   TODO_STATUS_LABELS,
 } from "./format";
 import type { ClaimStatus, QueueClaim, Run } from "./types";
+import { usePolling } from "./usePolling";
 
 const STATUSES: ClaimStatus[] = [
   "waiting",
@@ -22,32 +23,24 @@ export function QueuePage() {
   const [run, setRun] = useState<Run | null | undefined>(undefined);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        const [data, current] = await Promise.all([
-          fetchQueue(),
-          fetchCurrentRun(),
-        ]);
-        if (active) {
-          setClaims(data);
-          setRun(current);
-          setError("");
-        }
-      } catch {
-        if (active) {
-          setError("Could not load the queue.");
-        }
+  const load = useCallback(async (isActive: () => boolean) => {
+    try {
+      const [data, current] = await Promise.all([
+        fetchQueue(),
+        fetchCurrentRun(),
+      ]);
+      if (isActive()) {
+        setClaims(data);
+        setRun(current);
+        setError("");
       }
-    };
-    void load();
-    const timer = window.setInterval(() => void load(), 2000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
+    } catch {
+      if (isActive()) {
+        setError("Could not load the queue.");
+      }
+    }
   }, []);
+  usePolling(load);
 
   if (claims === null) {
     return (

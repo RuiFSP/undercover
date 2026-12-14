@@ -1,5 +1,5 @@
 import type { SyntheticEvent } from "react";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { fetchClaim, fetchHandlers, signOff } from "./api";
 import {
   ActivityPanel,
@@ -12,6 +12,7 @@ import {
 } from "./ClaimPanels";
 import { money } from "./format";
 import type { ClaimDetail, Handler } from "./types";
+import { usePolling } from "./usePolling";
 
 export function ClaimPage({ claimId }: { readonly claimId: string }) {
   const [detail, setDetail] = useState<ClaimDetail | null>(null);
@@ -21,33 +22,28 @@ export function ClaimPage({ claimId }: { readonly claimId: string }) {
   const [signOffError, setSignOffError] = useState("");
   const [signingOff, setSigningOff] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
+  const load = useCallback(
+    async (isActive: () => boolean) => {
       try {
         const [claim, people] = await Promise.all([
           fetchClaim(claimId),
           fetchHandlers(),
         ]);
-        if (active) {
+        if (isActive()) {
           setDetail(claim);
           setHandlers(people);
           setHandlerId((current) => current || people[0]?.handler_id || "");
           setError("");
         }
       } catch {
-        if (active) {
+        if (isActive()) {
           setError("Could not load the claim.");
         }
       }
-    };
-    void load();
-    const timer = window.setInterval(() => void load(), 2000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [claimId]);
+    },
+    [claimId],
+  );
+  usePolling(load);
 
   const handleSignOff = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();

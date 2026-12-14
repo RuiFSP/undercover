@@ -2,38 +2,20 @@
 
 from __future__ import annotations
 
-from contextlib import closing
+import sqlite3
 from typing import Any
 
 from fastapi import HTTPException
 
-from backend import db
+from backend import db, records
 
 TODO_STATUSES = ("todo", "in_progress", "done", "left_for_handler")
 
 
-def _run_or_404(connection: Any, run_id: int) -> dict[str, Any]:
-    row = connection.execute(
-        "SELECT * FROM runs WHERE run_id = ?", (run_id,)
-    ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail=f"Run {run_id} not found.")
-    return dict(row)
-
-
-def _detail(run_id: int) -> dict[str, Any]:
-    detail = db.run_detail(run_id)
-    if detail is None:
-        raise HTTPException(status_code=404, detail=f"Run {run_id} not found.")
-    return detail
-
-
-def _waiting_claim_or_error(connection: Any, claim_id: str, action: str) -> None:
-    row = connection.execute(
-        "SELECT status FROM claims WHERE claim_id = ?", (claim_id,)
-    ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail=f"Claim {claim_id} not found.")
+def _waiting_claim_or_error(
+    connection: sqlite3.Connection, claim_id: str, action: str
+) -> None:
+    row = records.claim_row_or_404(connection, claim_id)
     if row["status"] != "waiting":
         raise HTTPException(
             status_code=409,
@@ -43,7 +25,7 @@ def _waiting_claim_or_error(connection: Any, claim_id: str, action: str) -> None
 
 def start(cap: int) -> dict[str, Any]:
     """Start a new run and make it the current run."""
-    with closing(db.connect()) as connection, connection:
+    with db.transaction() as connection:
         now = db.utc_now()
         connection.execute(
             "UPDATE runs SET status = 'finished', "
@@ -56,7 +38,7 @@ def start(cap: int) -> dict[str, Any]:
             (cap, now),
         )
         run_id = int(cursor.lastrowid or 0)
-    return _detail(run_id)
+    return records.run_detail_or_404(run_id)
 
 
 def current() -> dict[str, Any]:
@@ -64,13 +46,13 @@ def current() -> dict[str, Any]:
     row = db.get_latest_run()
     if row is None:
         raise HTTPException(status_code=404, detail="No run has been started.")
-    return _detail(int(row["run_id"]))
+    return records.run_detail_or_404(int(row["run_id"]))
 
 
 def plan_todos(run_id: int, items: list[dict[str, Any]]) -> dict[str, Any]:
     """Set the ordered to-do items for a run."""
-    with closing(db.connect()) as connection, connection:
-        run = _run_or_404(connection, run_id)
+    with db.transaction() as connection:
+        run = records.run_row_or_404(connection, run_id)
         if run["status"] != "running":
             raise HTTPException(status_code=409, detail="Run is not running.")
         if len(items) > run["cap"]:
@@ -96,13 +78,13 @@ def plan_todos(run_id: int, items: list[dict[str, Any]]) -> dict[str, Any]:
                 """,
                 (run_id, item["claim_id"], item["title"], position, now),
             )
-    return _detail(run_id)
+    return records.run_detail_or_404(run_id)
 
 
 def add_todo(run_id: int, claim_id: str, title: str) -> dict[str, Any]:
     """Add one missed waiting claim to a run."""
-    with closing(db.connect()) as connection, connection:
-        run = _run_or_404(connection, run_id)
+    with db.transaction() as connection:
+        run = records.run_row_or_404(connection, run_id)
         if run["status"] != "running":
             raise HTTPException(status_code=409, detail="Run is not running.")
         existing = connection.execute(
@@ -131,15 +113,15 @@ def add_todo(run_id: int, claim_id: str, title: str) -> dict[str, Any]:
             """,
             (run_id, claim_id, title, int(count) + 1, db.utc_now()),
         )
-    return _detail(run_id)
+    return records.run_detail_or_404(run_id)
 
 
 def update_todo(run_id: int, claim_id: str, status: str) -> dict[str, Any]:
     """Set the status of one to-do item in a run."""
     if status not in TODO_STATUSES:
         raise HTTPException(status_code=422, detail="Unknown to-do status.")
-    with closing(db.connect()) as connection, connection:
-        run = _run_or_404(connection, run_id)
+    with db.transaction() as connection:
+        run = records.run_row_or_404(connection, run_id)
         if run["status"] != "running":
             raise HTTPException(status_code=409, detail="Run is not running.")
         updated = connection.execute(
@@ -152,13 +134,13 @@ def update_todo(run_id: int, claim_id: str, status: str) -> dict[str, Any]:
                 status_code=404,
                 detail=f"Claim {claim_id} is not in run {run_id}.",
             )
-    return _detail(run_id)
+    return records.run_detail_or_404(run_id)
 
 
 def finish(run_id: int, summary: str) -> dict[str, Any]:
     """Store a run's summary and finish it."""
-    with closing(db.connect()) as connection, connection:
-        run = _run_or_404(connection, run_id)
+    with db.transaction() as connection:
+        run = records.run_row_or_404(connection, run_id)
         if run["status"] != "running":
             raise HTTPException(status_code=409, detail="Run is already finished.")
         connection.execute(
@@ -166,4 +148,4 @@ def finish(run_id: int, summary: str) -> dict[str, Any]:
             "WHERE run_id = ?",
             (summary, db.utc_now(), run_id),
         )
-    return _detail(run_id)
+    return records.run_detail_or_404(run_id)

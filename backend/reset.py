@@ -1,6 +1,6 @@
 """Reset the UnderCover database."""
 
-from backend import db
+from backend import schema
 
 if __name__ == "__main__":
-    print(f"Seeded {db.reset_db()} claims")
+    print(f"Seeded {schema.reset_db()} claims")

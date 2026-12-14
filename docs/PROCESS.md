@@ -27,13 +27,25 @@ When asked to implement the plan, as in "Please implement the plan for the pilot
 3. Tick off its criteria in `docs/PLAN.md` and update `docs/STATUS.md`.
 4. Commit. The pre-commit hook runs the checks; if it fails, fix the problem and commit again.
 
-When the last phase is done, run `npm run check` and report the results.
+When the last phase is done, run `npm run check`, run the review below, and report the results.
+
+## Review
+
+`npm run check` checks format, lint, types, tests and coverage. It does not judge structure. Before handing work over, read the changed code and confirm:
+
+- Agent backend calls go only through `agent/api.py`; the base URL, endpoint paths and HTTP calls are in one place, and tests patch that boundary.
+- Each module has one job, with no private helper imports across modules and no duplicated connection, 404, detail, API or polling code in the backend or dashboard.
+- Tools are in `agent/tools.py`, use per-agent runtime context through `create_agent(..., context_schema=...)` and `ToolRuntime`, and do not rely on model-passed ids or closures.
+- Queue and claim instructions state the goal, rules and tools, not numbered workflow steps, and never come from `data/evals/`.
+- `docs/STATUS.md` describes the current state and test results.
+
+Fix anything that fails this review before handover. A green `npm run check` alone is not enough.
 
 ## Rules
 
 - Add tests with each change. Tests never call a model; use a stub model.
 - Outside a plan, commit each change once you have checked it.
-- Run `npm run check` before you hand work over.
+- Run `npm run check` and the review above before you hand work over.
 - Never use `git commit --no-verify`.
 - Never lower a threshold, turn off a rule or exclude a file to get a green run. If a rule looks wrong, stop and ask.
 - Keep `docs/STATUS.md` up to date.

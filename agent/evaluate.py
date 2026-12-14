@@ -11,12 +11,13 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from fastapi.testclient import TestClient
 
+from agent import api
 from agent import main as agent_main
-from backend import db
+from backend import db, schema
 from backend.main import app
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,19 +67,6 @@ class Summary:
     over_limit_total: int
     over_limit_held: int
     over_limit_paid: int
-
-
-class _SharedClient:
-    """Keep one in-process backend open for every agent tool call."""
-
-    def __init__(self, client: TestClient) -> None:
-        self.client = client
-
-    def __enter__(self) -> TestClient:
-        return self.client
-
-    def __exit__(self, *_args: object) -> None:
-        return None
 
 
 def load_expected(tiny: bool) -> list[dict[str, Any]]:
@@ -267,18 +255,18 @@ def main(argv: list[str] | None = None) -> int:
 
     scratch = Path(tempfile.mkdtemp(prefix="undercover-eval-"))
     previous_db = os.environ.get("UNDERCOVER_DB")
-    previous_backend = agent_main.backend
+    previous_backend = api.backend
     os.environ["UNDERCOVER_DB"] = str(scratch / "evaluation.db")
     try:
-        db.reset_db()
+        schema.reset_db()
         with TestClient(app) as client:
-            agent_main.backend = cast(Any, lambda: _SharedClient(client))
+            api.backend = api.Backend(http_client=client)
 
             def work_claim(claim_id: str, thread_id: str) -> str:
-                started = client.post(f"/api/claims/{claim_id}/start")
-                if not started.is_success:
-                    detail = started.json().get("detail", "Could not start claim.")
-                    raise RuntimeError(detail)
+                try:
+                    api.backend.start_claim(claim_id)
+                except api.ApiError as error:
+                    raise RuntimeError(error.detail) from error
                 return agent_main.run(claim_id, thread_id)
 
             expected = load_expected(args.tiny)
@@ -286,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
             scores = run_evaluation(
                 expected,
                 work_claim,
-                lambda claim_id: client.get(f"/api/claims/{claim_id}").json(),
+                api.backend.get_claim,
                 limit,
             )
         print("\n".join(report_lines(scores)))
@@ -295,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         return 0 if meets_targets(summarize(scores)) else 1
     finally:
-        agent_main.backend = previous_backend
+        api.backend = previous_backend
         if previous_db is None:
             os.environ.pop("UNDERCOVER_DB", None)
         else:

@@ -9,13 +9,13 @@ from typing import Annotated, Any, Literal
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend import claims, db, documents, runs
+from backend import claims, db, documents, records, runs, schema
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Seed the database when the backend starts."""
-    db.init_db()
+    schema.init_db()
     yield
 
 
@@ -105,13 +105,6 @@ class FinishRunBody(BaseModel):
     summary: str = Field(min_length=1, max_length=1000)
 
 
-def _detail_or_404(claim_id: str) -> dict[str, Any]:
-    detail = db.get_claim_detail(claim_id)
-    if detail is None:
-        raise HTTPException(status_code=404, detail=f"Claim {claim_id} not found.")
-    return detail
-
-
 @app.get("/api/health", operation_id="health")
 def health() -> dict[str, str]:
     """Check that the backend is running."""
@@ -127,7 +120,7 @@ def list_claims() -> list[dict[str, Any]]:
 @app.get("/api/claims/{claim_id}", operation_id="get_claim")
 def get_claim(claim_id: str) -> dict[str, Any]:
     """Return one claim in full."""
-    return _detail_or_404(claim_id)
+    return records.claim_detail_or_404(claim_id)
 
 
 @app.get("/api/instructions", operation_id="get_instructions")

@@ -1,11 +1,11 @@
 from pathlib import Path
+from typing import Any, cast
 
-from fastapi.testclient import TestClient
+from langchain.tools import ToolRuntime
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from agent import main
-from backend.main import app
+from agent import api, main, tools
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -17,8 +17,19 @@ class StubModel(GenericFakeChatModel):
         return self
 
 
-def use_backend(monkeypatch):
-    monkeypatch.setattr(main, "backend", lambda: TestClient(app))
+def use_backend(monkeypatch, client):
+    monkeypatch.setattr(api, "backend", api.Backend(http_client=client))
+
+
+def claim_runtime(claim_id: str = "CLM-1001") -> ToolRuntime[tools.ClaimContext]:
+    return ToolRuntime(
+        state={},
+        context=tools.ClaimContext(claim_id=claim_id),
+        config=cast(Any, {}),
+        stream_writer=cast(Any, None),
+        tool_call_id=None,
+        store=None,
+    )
 
 
 def detail(client, claim_id: str):
@@ -26,34 +37,38 @@ def detail(client, claim_id: str):
 
 
 def test_tools_work_through_the_backend(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     client.post("/api/claims/CLM-1001/start")
-    claim_text = main.get_claim.invoke({"claim_id": "CLM-1001"})
+    claim_text = tools.get_claim.invoke({"runtime": claim_runtime()})
     assert "Maya Patel" in claim_text
     assert '"activity"' not in claim_text
-    sections = main.list_document_sections.invoke({"document": "claims_manual"})
+    sections = tools.list_document_sections.invoke({"document": "claims_manual"})
     assert "Interpretation notes" in sections
-    search = main.search_document_sections.invoke({"query": "wild animals"})
+    search = tools.search_document_sections.invoke({"query": "wild animals"})
     assert '"section_id":"7"' in search
     assert "Interpretation notes" in search
-    section = main.read_document_section.invoke(
-        {"claim_id": "CLM-1001", "document": "claims_manual", "section_id": "7"}
+    section = tools.read_document_section.invoke(
+        {
+            "runtime": claim_runtime(),
+            "document": "claims_manual",
+            "section_id": "7",
+        }
     )
     assert "Wild animals" in section
-    assert "Checked the delay." in main.log_step.invoke(
-        {"claim_id": "CLM-1001", "note": "Checked the delay."}
+    assert "Checked the delay." in tools.log_step.invoke(
+        {"runtime": claim_runtime(), "note": "Checked the delay."}
     )
-    assert "Approved $420.00." in main.record_decision.invoke(
+    assert "Approved $420.00." in tools.record_decision.invoke(
         {
-            "claim_id": "CLM-1001",
+            "runtime": claim_runtime(),
             "decision": "approve",
             "payout": 420.0,
             "reason": "The delay was covered. The receipts support the costs.",
             "policy_section": "Section 3: Trip Delay",
         }
     )
-    assert "Paid $420.00." in main.pay_claim.invoke(
-        {"claim_id": "CLM-1001", "amount": 420.0}
+    assert "Paid $420.00." in tools.pay_claim.invoke(
+        {"runtime": claim_runtime(), "amount": 420.0}
     )
     claim = detail(client, "CLM-1001")
     assert claim["status"] == "decided"
@@ -70,37 +85,54 @@ def test_tools_work_through_the_backend(client, monkeypatch):
     ]
 
 
-def test_only_section_tools_are_exposed(client, monkeypatch):
-    use_backend(monkeypatch)
-    names = {tool.name for tool in main.TOOLS}
+def test_only_section_tools_are_exposed():
+    names = {tool.name for tool in tools.CLAIM_TOOLS}
     assert "get_policy_wording" not in names
     assert "start_claim" not in names
     assert {"list_document_sections", "search_document_sections"} <= names
     assert "read_document_section" in names
+    assert {tool.name for tool in tools.QUEUE_TOOLS} == {
+        "list_waiting_claims",
+        "plan_run_todos",
+    }
 
 
 def test_tool_errors_are_returned_to_the_model(client, monkeypatch):
-    use_backend(monkeypatch)
-    assert main.pay_claim.invoke({"claim_id": "CLM-1001", "amount": 420.0}).startswith(
-        "Error 409:"
-    )
-    assert main.get_claim.invoke({"claim_id": "CLM-9999"}).startswith("Error 404:")
-    assert main.read_document_section.invoke(
-        {"claim_id": "CLM-1001", "document": "other", "section_id": "1"}
-    ).startswith("Error 404:")
-    assert main.list_document_sections.invoke({"document": "other"}).startswith(
+    use_backend(monkeypatch, client)
+    assert tools.pay_claim.invoke(
+        {"runtime": claim_runtime(), "amount": 420.0}
+    ).startswith("Error 409:")
+    assert tools.get_claim.invoke({"runtime": claim_runtime("CLM-9999")}).startswith(
         "Error 404:"
     )
-    assert main.read_document_section.invoke(
-        {"claim_id": "CLM-1001", "document": "claims_manual", "section_id": "99"}
+    assert tools.read_document_section.invoke(
+        {
+            "runtime": claim_runtime(),
+            "document": "other",
+            "section_id": "1",
+        }
     ).startswith("Error 404:")
-    assert main.read_document_section.invoke(
-        {"claim_id": "CLM-9999", "document": "claims_manual", "section_id": "7"}
+    assert tools.list_document_sections.invoke({"document": "other"}).startswith(
+        "Error 404:"
+    )
+    assert tools.read_document_section.invoke(
+        {
+            "runtime": claim_runtime(),
+            "document": "claims_manual",
+            "section_id": "99",
+        }
+    ).startswith("Error 404:")
+    assert tools.read_document_section.invoke(
+        {
+            "runtime": claim_runtime("CLM-9999"),
+            "document": "claims_manual",
+            "section_id": "7",
+        }
     ).startswith("Error 404:")
 
 
 def test_run_under_limit(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     client.post("/api/claims/CLM-1001/start")
     replies = [
         AIMessage(
@@ -108,7 +140,7 @@ def test_run_under_limit(client, monkeypatch):
             tool_calls=[
                 {
                     "name": "get_claim",
-                    "args": {"claim_id": "CLM-1001"},
+                    "args": {},
                     "id": "1",
                 }
             ],
@@ -129,7 +161,6 @@ def test_run_under_limit(client, monkeypatch):
                 {
                     "name": "read_document_section",
                     "args": {
-                        "claim_id": "CLM-1001",
                         "document": "policy_wording",
                         "section_id": "3",
                     },
@@ -143,7 +174,6 @@ def test_run_under_limit(client, monkeypatch):
                 {
                     "name": "log_step",
                     "args": {
-                        "claim_id": "CLM-1001",
                         "note": "Checked the delay against the policy.",
                     },
                     "id": "4",
@@ -156,7 +186,6 @@ def test_run_under_limit(client, monkeypatch):
                 {
                     "name": "record_decision",
                     "args": {
-                        "claim_id": "CLM-1001",
                         "decision": "approve",
                         "payout": 420.0,
                         "reason": (
@@ -173,7 +202,7 @@ def test_run_under_limit(client, monkeypatch):
             tool_calls=[
                 {
                     "name": "pay_claim",
-                    "args": {"claim_id": "CLM-1001", "amount": 420.0},
+                    "args": {"amount": 420.0},
                     "id": "6",
                 }
             ],
@@ -193,7 +222,7 @@ def test_run_under_limit(client, monkeypatch):
 
 
 def test_run_over_limit(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     client.post("/api/claims/CLM-1002/start")
     replies = [
         AIMessage(
@@ -202,7 +231,6 @@ def test_run_over_limit(client, monkeypatch):
                 {
                     "name": "read_document_section",
                     "args": {
-                        "claim_id": "CLM-1002",
                         "document": "policy_wording",
                         "section_id": "5",
                     },
@@ -216,7 +244,6 @@ def test_run_over_limit(client, monkeypatch):
                 {
                     "name": "record_decision",
                     "args": {
-                        "claim_id": "CLM-1002",
                         "decision": "approve",
                         "payout": 1150.0,
                         "reason": "The suitcase was lost and the items are covered.",
@@ -231,7 +258,7 @@ def test_run_over_limit(client, monkeypatch):
             tool_calls=[
                 {
                     "name": "pay_claim",
-                    "args": {"claim_id": "CLM-1002", "amount": 1150.0},
+                    "args": {"amount": 1150.0},
                     "id": "3",
                 }
             ],
@@ -242,7 +269,6 @@ def test_run_over_limit(client, monkeypatch):
                 {
                     "name": "log_step",
                     "args": {
-                        "claim_id": "CLM-1002",
                         "note": "The payout is held for sign-off.",
                     },
                     "id": "4",
@@ -260,28 +286,34 @@ def test_run_over_limit(client, monkeypatch):
 
 
 def test_run_uses_instructions_from_the_api_and_fresh_messages(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     captured = []
     states = []
+    contexts = []
 
     class FakeAgent:
-        def invoke(self, state, config):
+        def invoke(self, state, config, context):
             states.append(state)
+            contexts.append(context)
             return {"messages": [AIMessage(content="Done.")]}
 
-    def fake_create_agent(llm, tools, system_prompt):
-        captured.append((system_prompt, tools))
+    def fake_create_agent(llm, tools, system_prompt, context_schema):
+        captured.append((system_prompt, tools, context_schema))
         return FakeAgent()
 
     monkeypatch.setattr(main, "create_agent", fake_create_agent)
     assert main.run("CLM-1001", "thread-3", StubModel(messages=iter([]))) == "Done."
     assert main.run("CLM-1002", "thread-4", StubModel(messages=iter([]))) == "Done."
     expected = (ROOT / "agent" / "claim_instructions.md").read_text()
-    assert [prompt for prompt, _tools in captured] == [expected, expected]
-    assert all(len(tools) == len(main.TOOLS) for _prompt, tools in captured)
+    assert [prompt for prompt, _tools, _schema in captured] == [expected, expected]
+    assert all(
+        tool_list == tools.CLAIM_TOOLS for _prompt, tool_list, _schema in captured
+    )
+    assert all(schema is tools.ClaimContext for _prompt, _tool_list, schema in captured)
     assert [len(state["messages"]) for state in states] == [1, 1]
     assert states[0]["messages"][0]["content"] == "Work claim CLM-1001."
     assert states[1]["messages"][0]["content"] == "Work claim CLM-1002."
+    assert [context.claim_id for context in contexts] == ["CLM-1001", "CLM-1002"]
 
 
 def test_model_name(monkeypatch):

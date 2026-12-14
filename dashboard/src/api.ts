@@ -6,10 +6,19 @@ import type {
   Run,
 } from "./types";
 
+class RequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Request failed: ${String(status)}`);
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
   if (!response.ok) {
-    throw new Error(`Request failed: ${String(response.status)}`);
+    throw new RequestError(response.status);
   }
   return (await response.json()) as T;
 }
@@ -19,14 +28,14 @@ export function fetchQueue(): Promise<QueueClaim[]> {
 }
 
 export async function fetchCurrentRun(): Promise<Run | null> {
-  const response = await fetch("/api/runs/current");
-  if (response.status === 404) {
-    return null;
+  try {
+    return await request<Run>("/api/runs/current");
+  } catch (error) {
+    if (error instanceof RequestError && error.status === 404) {
+      return null;
+    }
+    throw error;
   }
-  if (!response.ok) {
-    throw new Error(`Request failed: ${String(response.status)}`);
-  }
-  return (await response.json()) as Run;
 }
 
 export function fetchClaim(claimId: string): Promise<ClaimDetail> {

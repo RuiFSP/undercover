@@ -1,11 +1,12 @@
-"""SQLite storage for the UnderCover backend."""
+"""SQLite connection and query helpers for the UnderCover backend."""
 
 from __future__ import annotations
 
 import json
 import os
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -13,78 +14,6 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 DEFAULT_DB_PATH = ROOT / "backend" / "undercover.db"
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS claims (
-    claim_id TEXT PRIMARY KEY,
-    payload TEXT NOT NULL,
-    status TEXT NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    decision TEXT,
-    payout REAL,
-    reason TEXT,
-    policy_section TEXT,
-    decided_at TEXT,
-    signed_off_by TEXT,
-    signed_off_at TEXT,
-    paid_amount REAL,
-    paid_at TEXT
-);
-CREATE TABLE IF NOT EXISTS activity (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    claim_id TEXT NOT NULL,
-    at TEXT NOT NULL,
-    note TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS readings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    claim_id TEXT NOT NULL,
-    document TEXT NOT NULL,
-    section_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    version TEXT NOT NULL,
-    read_at TEXT NOT NULL,
-    UNIQUE(claim_id, document, section_id)
-);
-CREATE TABLE IF NOT EXISTS policies (
-    policy_id TEXT PRIMARY KEY,
-    payload TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS customers (
-    customer_id TEXT PRIMARY KEY,
-    payload TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS plans (
-    plan TEXT PRIMARY KEY,
-    payload TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS company (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    payload TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS handlers (
-    handler_id TEXT PRIMARY KEY,
-    payload TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS runs (
-    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    cap INTEGER NOT NULL,
-    status TEXT NOT NULL,
-    summary TEXT,
-    started_at TEXT NOT NULL,
-    finished_at TEXT
-);
-CREATE TABLE IF NOT EXISTS run_todos (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    run_id INTEGER NOT NULL,
-    claim_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    status TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    UNIQUE(run_id, claim_id)
-);
-"""
 
 
 def db_path() -> Path:
@@ -101,74 +30,16 @@ def connect() -> sqlite3.Connection:
     return connection
 
 
+@contextmanager
+def transaction() -> Iterator[sqlite3.Connection]:
+    """Open a connection inside a transaction and close it afterwards."""
+    with closing(connect()) as connection, connection:
+        yield connection
+
+
 def utc_now() -> str:
     """Return the current UTC time as an ISO string."""
     return datetime.now(UTC).isoformat(timespec="seconds")
-
-
-def _load(name: str) -> Any:
-    return json.loads((DATA_DIR / name).read_text())
-
-
-def init_db() -> int:
-    """Create the schema and seed it when the queue is empty."""
-    with closing(connect()) as connection, connection:
-        connection.executescript(SCHEMA)
-        columns = {
-            row["name"] for row in connection.execute("PRAGMA table_info(claims)")
-        }
-        if "attempts" not in columns:
-            connection.execute(
-                "ALTER TABLE claims ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0"
-            )
-        count = connection.execute("SELECT COUNT(*) FROM claims").fetchone()[0]
-        if count:
-            return 0
-        _seed(connection)
-        return len(_load("claims.json"))
-
-
-def reset_db() -> int:
-    """Delete the database and seed it again."""
-    path = db_path()
-    for suffix in ("", "-wal", "-shm"):
-        Path(f"{path}{suffix}").unlink(missing_ok=True)
-    return init_db()
-
-
-def _seed(connection: sqlite3.Connection) -> None:
-    claims = _load("claims.json")
-    for claim in claims:
-        payload = {key: value for key, value in claim.items() if key != "status"}
-        connection.execute(
-            "INSERT OR REPLACE INTO claims "
-            "(claim_id, payload, status) VALUES (?, ?, ?)",
-            (claim["claim_id"], json.dumps(payload), "waiting"),
-        )
-    for policy in _load("policies.json"):
-        connection.execute(
-            "INSERT OR REPLACE INTO policies (policy_id, payload) VALUES (?, ?)",
-            (policy["policy_id"], json.dumps(policy)),
-        )
-    for customer in _load("customers.json"):
-        connection.execute(
-            "INSERT OR REPLACE INTO customers (customer_id, payload) VALUES (?, ?)",
-            (customer["customer_id"], json.dumps(customer)),
-        )
-    for plan in _load("plans.json")["plans"]:
-        connection.execute(
-            "INSERT OR REPLACE INTO plans (plan, payload) VALUES (?, ?)",
-            (plan["plan"], json.dumps(plan)),
-        )
-    connection.execute(
-        "INSERT OR REPLACE INTO company (id, payload) VALUES (1, ?)",
-        (json.dumps(_load("company.json")),),
-    )
-    for handler in _load("handlers.json"):
-        connection.execute(
-            "INSERT OR REPLACE INTO handlers (handler_id, payload) VALUES (?, ?)",
-            (handler["handler_id"], json.dumps(handler)),
-        )
 
 
 def _query_one(statement: str, params: tuple[Any, ...]) -> dict[str, Any] | None:
@@ -183,9 +54,26 @@ def _query_all(statement: str, params: tuple[Any, ...]) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def claim_row(connection: sqlite3.Connection, claim_id: str) -> dict[str, Any] | None:
+    """Return one claim's mutable row on an open connection."""
+    row = connection.execute(
+        "SELECT * FROM claims WHERE claim_id = ?", (claim_id,)
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def run_row(connection: sqlite3.Connection, run_id: int) -> dict[str, Any] | None:
+    """Return one run row on an open connection."""
+    row = connection.execute(
+        "SELECT * FROM runs WHERE run_id = ?", (run_id,)
+    ).fetchone()
+    return dict(row) if row else None
+
+
 def get_claim_row(claim_id: str) -> dict[str, Any] | None:
     """Return one claim's mutable row."""
-    return _query_one("SELECT * FROM claims WHERE claim_id = ?", (claim_id,))
+    with closing(connect()) as connection:
+        return claim_row(connection, claim_id)
 
 
 def get_policy(policy_id: str) -> dict[str, Any] | None:
@@ -229,7 +117,8 @@ def get_activity(claim_id: str) -> list[dict[str, Any]]:
 
 def get_run(run_id: int) -> dict[str, Any] | None:
     """Return one run row."""
-    return _query_one("SELECT * FROM runs WHERE run_id = ?", (run_id,))
+    with closing(connect()) as connection:
+        return run_row(connection, run_id)
 
 
 def get_latest_run() -> dict[str, Any] | None:

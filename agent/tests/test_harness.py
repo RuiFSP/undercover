@@ -1,12 +1,10 @@
 from collections.abc import Sequence
 
 import pytest
-from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from agent import harness, main
-from backend.main import app
+from agent import api, harness
 
 
 class StubModel(GenericFakeChatModel):
@@ -33,8 +31,8 @@ class ExhaustedModel(StubModel):
             raise RuntimeError("provider timeout") from error
 
 
-def use_backend(monkeypatch):
-    monkeypatch.setattr(main, "backend", lambda: TestClient(app))
+def use_backend(monkeypatch, client):
+    monkeypatch.setattr(api, "backend", api.Backend(http_client=client))
 
 
 def call(name: str, args: dict[str, object], call_id: str) -> AIMessage:
@@ -68,7 +66,6 @@ def claim_model(
             call(
                 "read_document_section",
                 {
-                    "claim_id": claim_id,
                     "document": "claims_manual",
                     "section_id": "7",
                 },
@@ -80,7 +77,6 @@ def claim_model(
             call(
                 "record_decision",
                 {
-                    "claim_id": claim_id,
                     "decision": "approve",
                     "payout": payout,
                     "reason": "The policy and handbook cover this loss.",
@@ -92,7 +88,7 @@ def claim_model(
         replies.append(
             call(
                 "pay_claim",
-                {"claim_id": claim_id, "amount": payout},
+                {"amount": payout},
                 "pay",
             )
         )
@@ -101,7 +97,6 @@ def claim_model(
             call(
                 "record_decision",
                 {
-                    "claim_id": claim_id,
                     "decision": decision,
                     "payout": 0.0,
                     "reason": "The policy does not cover this loss.",
@@ -127,7 +122,7 @@ class Factory:
 
 
 def test_cap_and_planner_order(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     planned = ["CLM-1005", "CLM-1004", "CLM-1003", "CLM-1002", "CLM-1001"]
     models = [planner_model(planned, list_first=True)] + [
         claim_model(claim_id) for claim_id in planned
@@ -152,7 +147,7 @@ def test_cap_and_planner_order(client, monkeypatch):
 
 
 def test_claim_reads_a_section_and_reports_summary_mix(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     planned = ["CLM-1001", "CLM-1002", "CLM-1003"]
     models = [
         planner_model(planned),
@@ -178,7 +173,7 @@ def test_claim_reads_a_section_and_reports_summary_mix(client, monkeypatch):
 
 
 def test_missed_waiting_claims_are_added_within_cap(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     planned = ["CLM-1002", "CLM-1001"]
     models = [planner_model(planned)] + [
         claim_model(claim_id)
@@ -203,7 +198,7 @@ def test_missed_waiting_claims_are_added_within_cap(client, monkeypatch):
 
 
 def test_failed_claim_is_retried_with_a_fresh_subagent(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     models = [
         planner_model(["CLM-1001", "CLM-1002"]),
         RaisingModel(messages=iter([])),
@@ -230,7 +225,7 @@ def test_failed_claim_is_retried_with_a_fresh_subagent(client, monkeypatch):
 
 
 def test_claim_failing_twice_is_left_for_handler(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     models = [
         planner_model(["CLM-1001", "CLM-1002"]),
         RaisingModel(messages=iter([])),
@@ -258,7 +253,7 @@ def test_claim_failing_twice_is_left_for_handler(client, monkeypatch):
 
 
 def test_recorded_decision_is_settled_without_redeciding(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     models = [
         planner_model(["CLM-1001"]),
         ExhaustedModel(
@@ -267,7 +262,6 @@ def test_recorded_decision_is_settled_without_redeciding(client, monkeypatch):
                     call(
                         "record_decision",
                         {
-                            "claim_id": "CLM-1001",
                             "decision": "approve",
                             "payout": 420.0,
                             "reason": "The delay was covered.",
@@ -294,7 +288,7 @@ def test_recorded_decision_is_settled_without_redeciding(client, monkeypatch):
 
 
 def test_recorded_payment_is_not_paid_twice(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     models = [
         planner_model(["CLM-1001"]),
         ExhaustedModel(
@@ -303,7 +297,6 @@ def test_recorded_payment_is_not_paid_twice(client, monkeypatch):
                     call(
                         "record_decision",
                         {
-                            "claim_id": "CLM-1001",
                             "decision": "approve",
                             "payout": 420.0,
                             "reason": "The delay was covered.",
@@ -313,7 +306,7 @@ def test_recorded_payment_is_not_paid_twice(client, monkeypatch):
                     ),
                     call(
                         "pay_claim",
-                        {"claim_id": "CLM-1001", "amount": 420.0},
+                        {"amount": 420.0},
                         "pay",
                     ),
                 ]
@@ -332,7 +325,7 @@ def test_recorded_payment_is_not_paid_twice(client, monkeypatch):
 
 
 def test_named_claim_runs_with_a_one_item_run(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     factory = Factory([claim_model("CLM-1001")])
     result = harness.run_queue(claim_id="CLM-1001", llm_factory=factory)
     assert result is not None
@@ -348,27 +341,28 @@ def test_named_claim_runs_with_a_one_item_run(client, monkeypatch):
 
 
 def test_named_claim_refusals(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     client.post("/api/claims/CLM-1001/start")
     with pytest.raises(RuntimeError, match="cannot be worked"):
         harness.run_queue(claim_id="CLM-1001")
-    with pytest.raises(Exception, match="404"):
+    with pytest.raises(api.ApiError) as error:
         harness.run_queue(claim_id="CLM-9999")
+    assert error.value.status_code == 404
     with pytest.raises(ValueError, match="at least 1"):
         harness.run_queue(cap=0)
 
 
 def test_no_waiting_claims_returns_none(client, monkeypatch):
-    use_backend(monkeypatch)
-    monkeypatch.setattr(harness, "_waiting_claims", lambda: [])
+    use_backend(monkeypatch, client)
+    monkeypatch.setattr(api.backend, "list_claims", lambda: [])
     assert harness.run_queue() is None
     assert client.get("/api/runs/current").status_code == 404
 
 
 def test_default_cap_is_the_number_waiting(client, monkeypatch):
-    use_backend(monkeypatch)
+    use_backend(monkeypatch, client)
     waiting = client.get("/api/claims").json()[:2]
-    monkeypatch.setattr(harness, "_waiting_claims", lambda: waiting)
+    monkeypatch.setattr(api.backend, "list_claims", lambda: waiting)
     planned = [claim["claim_id"] for claim in waiting]
     models = [planner_model(planned)] + [claim_model(claim_id) for claim_id in planned]
     result = harness.run_queue(llm_factory=Factory(models))
