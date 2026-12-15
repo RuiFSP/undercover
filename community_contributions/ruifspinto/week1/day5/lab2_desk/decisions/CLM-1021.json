@@ -1,0 +1,29 @@
+{
+  "claim_id": "CLM-1021",
+  "decision": "approve",
+  "payout": 825.00,
+  "sections_relied_on": [
+    "Policy wording section 5 (Baggage and Personal Effects)",
+    "Policy wording section 8, Electronics Plus add-on",
+    "Policy wording section 1 (Premium per-item limit and deductible)",
+    "Policy wording section 10 (how we work out your payment)",
+    "Claims manual section 6 (working out the payout)",
+    "Claims manual section 7 (theft from the person is never unattended)"
+  ],
+  "reason": "The tote was snatched from the customer's shoulder during the covered trip and reported to the Buenos Aires tourist police the same day, so it is a covered theft under section 5, and a snatch from the person is never treated as unattended belongings (manual section 7). Under the Electronics Plus add-on (section 8) only the e-reader falls within the defined list of electronics and takes the $1,200 per-item limit, so it pays its full $180; the noise-canceling headphones ($429) and the handheld game console ($399) are not in that definition, so each is capped at the standard Premium per-item limit of $300; the tote is claimed at $95, which is $100 or less and needs no receipt. The eligible total is $875, less the $50 Premium deductible (section 1), giving a payout of $825, below the $1,500 Premium benefit maximum.",
+  "calculation": [
+    "Noise-canceling headphones: claimed $429.00, not an 'electronic' per the add-on definition, capped at Premium per-item limit $300.00 -> $300.00",
+    "E-reader: claimed $180.00, electronics per the add-on, under the $1,200 limit -> $180.00",
+    "Handheld game console: claimed $399.00, not an 'electronic' per the add-on definition, capped at Premium per-item limit $300.00 -> $300.00",
+    "Tote bag: claimed $95.00, under standard per-item limit $300 and $100 or less so customer's list is sufficient proof -> $95.00",
+    "Eligible subtotal: $875.00",
+    "Less carrier/other-party payments: $0.00",
+    "Less Premium deductible (once per claim): $50.00",
+    "Payout before maximum: $825.00",
+    "Premium Baggage and Personal Effects maximum $1,500.00 not exceeded",
+    "Payout: $825.00"
+  ],
+  "sign_off_required": false,
+  "sign_off_note": "Payout of $825.00 is at or below the company approval limit of $1,000.00 (company.json; manual section 3), so no additional handler sign-off is required.",
+  "claim_history_note": "First claim filed in 12 months (customer record shows no previous claims); no Special Investigations Unit referral required (manual section 9)."
+}

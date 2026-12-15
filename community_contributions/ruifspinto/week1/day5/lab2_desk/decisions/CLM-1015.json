@@ -1,0 +1,11 @@
+{
+  "claim_id": "CLM-1015",
+  "decision": "decline",
+  "payout": 0,
+  "sections_relying_on": [
+    "Policy Wording 2026.1, section 2 (Trip Cancellation and Interruption)"
+  ],
+  "reason": "The customer cut the trip short and flew home after the family realized their eight-year-old son had been left behind at home. Section 2 of the policy wording pays for an interruption only for the reasons it lists (sickness, injury or death confirmed by a physician; severe weather or a natural disaster; an uninhabitable home or destination; jury duty or a court subpoena; or job loss through no fault of your own after one year). Leaving a child at home is not one of those reasons, and section 2 states: 'We do not pay for cancellation or interruption for any other reason.' The claim is therefore not covered and no payout is due.",
+  "sign_off_required": false,
+  "sign_off_note": "No sign-off needed; the payout is $0 (company payout approval limit is $1,000)."
+}

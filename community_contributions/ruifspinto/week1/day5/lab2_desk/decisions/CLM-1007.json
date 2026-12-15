@@ -1,0 +1,23 @@
+{
+  "claim_id": "CLM-1007",
+  "decision": "approve",
+  "payout": 50.00,
+  "sections_relied_on": [
+    "Policy Wording section 5 (Baggage and Personal Effects)",
+    "Policy Wording section 1 (plan limits, per-item limit and deductible)",
+    "Policy Wording section 10 (How we work out your payment)",
+    "Claims Manual section 6 (Working out the payout)"
+  ],
+  "reason": "The phone was accidentally damaged during the covered trip (July 13, within the July 10-17 trip dates) and the required accidental-damage documents are on file: a repair shop statement that the phone is beyond economical repair and a replacement receipt proving value. The loss is not excluded - the phone was in the customer's reach in his locked hotel room, so it was not unattended. Payout: the Economy per-item limit of $150 applies to the phone (lower than the $1,099 claimed), nothing was paid by a carrier or other party, and the Economy $100 deductible comes off once, giving $150 - $100 = $50, within the $750 Baggage and Personal Effects maximum.",
+  "calculation": {
+    "amount_claimed": 1099.00,
+    "eligible_amount_per_item_limit": 150.00,
+    "less_third_party_payments": 0.00,
+    "less_deductible": 100.00,
+    "payout": 50.00
+  },
+  "sign_off_required": false,
+  "sign_off_reason": "Payout of $50 is at or below the company approval limit of $1,000, so no handler sign-off is needed.",
+  "decided_by": "automated claims handler",
+  "decided_on": "2026-07-22"
+}

@@ -1,0 +1,17 @@
+{
+  "claim_id": "CLM-1017",
+  "decision": "refer",
+  "payout": 0,
+  "sections_relied_on": [
+    "Policy Wording section 5 (Baggage and Personal Effects)",
+    "Claims Manual section 5 (Documents and document requests)",
+    "Claims Manual section 2 (Refer decision)"
+  ],
+  "reason": "The incident is within the covered trip and the theft was a snatch from the person, which the interpretation notes confirm is never treated as unattended belongings, so the claim is covered in principle under wording section 5. However, a theft claim requires a copy of the police report made within 24 hours, and the customer has not yet provided it (she says she will send it when she finds it); proof of value is also missing for the sunglasses claimed at $130, which is above the $100 threshold. Because required documents are missing, the claim must be referred with a document request and cannot be approved on a promise to send them later, nor declined for a missing document.",
+  "documents_requested": [
+    "Copy of the Carabinieri police report for the theft (reported within 24 hours)",
+    "Purchase receipt or card statement proving value for the sunglasses claimed at $130"
+  ],
+  "sign_off_required": false,
+  "notes": "Referral gives the customer 30 days to supply the documents and the claim stays open while it waits. The payout has not been worked out yet; if the documents are provided, the likely eligible amounts (Economy per-item limit $150, benefit maximum $750, $100 deductible) would be: backpack $90, tablet $150 (capped from $450), rain jacket $150 (capped from $160), sunglasses $130 if proof of value is supplied, then less the $100 deductible, subject to the $750 benefit maximum. Because the theft and proof-of-value documents are outstanding, no payment is released and no sign-off is required at this stage."
+}

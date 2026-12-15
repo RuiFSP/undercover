@@ -1,0 +1,25 @@
+{
+  "claim_id": "CLM-1020",
+  "decision": "approve",
+  "payout": 240.00,
+  "sections_relied_on": [
+    "Policy Wording 2026.1, section 5 (Baggage and Personal Effects)",
+    "Policy Wording 2026.1, section 10 (How we work out your payment)",
+    "Claims Manual 2026.2, section 6 (Working out the payout)",
+    "Claims Manual 2026.2, section 7 (Wild animals interpretation note)"
+  ],
+  "reason": "A monkey took the insured's prescription sunglasses at Uluwatu Temple during the covered trip. Under the wild animal interpretation note, this is treated as accidental loss rather than theft, so no police report is required and the licensed guide's written statement is accepted as evidence of what happened. The optician replacement receipt proves the $240 value.",
+  "calculation": {
+    "item_amount": 240.00,
+    "per_item_limit_applied": 500.00,
+    "eligible_amount": 240.00,
+    "third_party_paid": 0.00,
+    "deductible": 0.00,
+    "benefit_maximum": 3000.00,
+    "payout": 240.00
+  },
+  "sign_off_required": false,
+  "sign_off_reason": "Payout of $240.00 is at or below the $1,000 payout approval limit; no sign-off needed.",
+  "decided_by": "automated claims system",
+  "decided_on": "2026-09-01"
+}
