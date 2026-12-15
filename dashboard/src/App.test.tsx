@@ -87,6 +87,26 @@ it("shows the current run to-do list", async () => {
   expect(screen.getAllByText("Left for handler").length).toBeGreaterThan(0);
 });
 
+it("puts the claim status counts above the current run", async () => {
+  stubFetch((input) => {
+    const url = requestUrl(input);
+    if (url === "/api/claims") {
+      return Promise.resolve(json(queueClaims));
+    }
+    if (url === "/api/runs/current") {
+      return Promise.resolve(json(runningRun));
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  render(<App />);
+  const counts = await screen.findByRole("group", {
+    name: "Claim status counts",
+  });
+  const run = screen.getByRole("region", { name: "To-do list" });
+  expect(counts.nextElementSibling).toBe(run);
+});
+
 it("shows a finished run summary", async () => {
   const finishedRun: Run = {
     ...runningRun,

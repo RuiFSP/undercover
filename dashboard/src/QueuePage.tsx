@@ -63,6 +63,21 @@ export function QueuePage() {
         {error ? <p className="error">{error}</p> : null}
       </div>
 
+      <div
+        className="status-counts"
+        role="group"
+        aria-label="Claim status counts"
+      >
+        {STATUSES.map((status) => (
+          <div className="count" key={status}>
+            <span>{STATUS_LABELS[status]}</span>
+            <strong>
+              {claims.filter((claim) => claim.status === status).length}
+            </strong>
+          </div>
+        ))}
+      </div>
+
       <section className="panel run-panel" aria-labelledby="run-heading">
         <div className="page-head">
           <div>
@@ -101,17 +116,6 @@ export function QueuePage() {
           </p>
         ) : null}
       </section>
-
-      <div className="status-counts">
-        {STATUSES.map((status) => (
-          <div className="count" key={status}>
-            <span>{STATUS_LABELS[status]}</span>
-            <strong>
-              {claims.filter((claim) => claim.status === status).length}
-            </strong>
-          </div>
-        ))}
-      </div>
 
       <div className="panel table-panel">
         <table aria-label="Claims queue">
