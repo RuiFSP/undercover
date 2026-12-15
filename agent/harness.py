@@ -35,6 +35,11 @@ def _set_todo(run_id: int, claim_id: str, status: str) -> None:
     api.backend.update_run_todo(run_id, claim_id, status)
 
 
+def _left_for_handler(run_id: int, claim_id: str, reason: object) -> tuple[str, str]:
+    _set_todo(run_id, claim_id, "left_for_handler")
+    return "left_for_handler", f"{claim_id}: failed: {reason}; left for handler"
+
+
 def _run_planner(run_id: int, cap: int, llm_factory: ModelFactory | None) -> None:
     try:
         llm = llm_factory() if llm_factory else main.model()
@@ -66,11 +71,7 @@ def _finish_decided(run_id: int, claim_id: str) -> tuple[str, str]:
     try:
         detail = outcomes.settle(claim_id)
     except Exception as error:
-        _set_todo(run_id, claim_id, "left_for_handler")
-        return (
-            "left_for_handler",
-            f"{claim_id}: failed: {error}; left for handler",
-        )
+        return _left_for_handler(run_id, claim_id, error)
     kind = detail["decision"]["decision"]
     _set_todo(run_id, claim_id, "done")
     return kind, outcomes.outcome_line(claim_id, detail)
@@ -80,11 +81,7 @@ def _refused_start(run_id: int, claim_id: str, error: ApiError) -> tuple[str, st
     detail = api.backend.get_claim(claim_id)
     if detail["decision"] is not None:
         return _finish_decided(run_id, claim_id)
-    _set_todo(run_id, claim_id, "left_for_handler")
-    return (
-        "left_for_handler",
-        f"{claim_id}: failed: {error.detail}; left for handler",
-    )
+    return _left_for_handler(run_id, claim_id, error.detail)
 
 
 def _work_one(
@@ -110,16 +107,8 @@ def _work_one(
             last_error = "The claim agent finished without a decision."
         detail = api.backend.record_claim_failure(claim_id, last_error[:450])
         if detail["status"] != "waiting":
-            _set_todo(run_id, claim_id, "left_for_handler")
-            return (
-                "left_for_handler",
-                f"{claim_id}: failed: {last_error}; left for handler",
-            )
-    _set_todo(run_id, claim_id, "left_for_handler")
-    return (
-        "left_for_handler",
-        f"{claim_id}: failed: {last_error}; left for handler",
-    )
+            return _left_for_handler(run_id, claim_id, last_error)
+    return _left_for_handler(run_id, claim_id, last_error)
 
 
 def _add_missed_claims(run: dict[str, Any]) -> bool:

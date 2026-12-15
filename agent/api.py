@@ -10,6 +10,21 @@ BACKEND_URL = "http://localhost:8000"
 TIMEOUT = 30
 
 
+class HttpResponse(Protocol):
+    """The part of an HTTP response the backend API uses."""
+
+    @property
+    def is_success(self) -> bool: ...
+
+    @property
+    def status_code(self) -> int: ...
+
+    @property
+    def text(self) -> str: ...
+
+    def json(self) -> Any: ...
+
+
 class HttpClient(Protocol):
     """The part of an HTTP client the backend API uses."""
 
@@ -20,7 +35,7 @@ class HttpClient(Protocol):
         *,
         params: dict[str, str] | None = None,
         json: dict[str, Any] | None = None,
-    ) -> Any: ...
+    ) -> HttpResponse: ...
 
 
 class ApiError(Exception):

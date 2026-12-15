@@ -23,7 +23,7 @@ The claims agent harness is built: the backend, the UnderCover Agent with its qu
 - `npm run e2e` reseeds the database and runs the Playwright tests.
 - `npm run check` runs the format, lint, type, unit, coverage and end-to-end checks.
 
-`npm run check` passes: 73 Python tests with 94.4 percent coverage, 13 dashboard tests with 96.6 percent statement coverage, and 8 Playwright tests.
+`npm run check` passes: 73 Python tests with 94.7 percent coverage, 13 dashboard tests with 96.6 percent statement coverage, and 8 Playwright tests.
 
 ## Harness trial
 
