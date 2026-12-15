@@ -13,6 +13,8 @@ The four parts:
 
 The rules in `docs/SPEC.md` stay. The pilot's plan in `docs/PLAN.md` stays as it is.
 
+The code was refactored after review: all tools now live in `agent/tools.py` and read claim and run ids from runtime context instead of taking them as tool arguments, and the instructions are goal-based. The behavior below is unchanged; see `docs/CODE_STANDARDS.md` and `docs/STATUS.md`.
+
 ## Out of scope
 
 - Sign-in, real payments and messages to customers.
